@@ -22,7 +22,47 @@ ARRAYS
 
 ---
 
+## How to Think — Array Intuition
+
+### Start with the brute force, then ask "what work am I repeating?"
+Almost every array optimization removes **repeated work** from an O(n²) or O(n³) brute force:
+
+| Repeated work in brute force | Remove it with |
+|------------------------------|----------------|
+| Re-summing the same range again and again | **Prefix Sum** (precompute once) |
+| Updating every cell of a range for every query | **Difference Array** (mark only the edges) |
+| Trying every pair `(i, j)` when the data is sorted | **Two Pointers** (sorting tells you which pointer to move) |
+| Re-scanning a window that only changed by one element | **Sliding Window** (add the new element, remove the old one) |
+| Re-checking every subarray ending at `i` | **Kadane** (carry the best answer ending at `i-1`) |
+| Trying every candidate answer one by one | **Binary Search on Answer** (feasibility is monotonic) |
+| Searching the array again for a complement or match | **HashMap** (remember what you've already seen) |
+| Scanning right/left for the nearest bigger/smaller | **Monotonic Stack** (throw away elements that can never be the answer) |
+
+### Three questions to ask before coding
+1. **Is it contiguous (subarray) or any subset/pair?** Contiguous suggests prefix sum, sliding window or Kadane. Pairs suggest two pointers or a hashmap.
+2. **Is it sorted, or does order not matter?** If you're allowed to sort, two pointers, greedy and binary search open up.
+3. **Can the values be negative?** Negatives break sliding window, because adding an element no longer moves the sum in one direction. Switch to prefix sum + hashmap.
+
+### The "fix one end" trick
+For any subarray question, think: **"For each right end `j`, what do I need to know about the left ends?"**
+- Sum = k → I need to know how many earlier prefixes equal `prefix[j] − k` (a hashmap).
+- Max sum ending at `j` → I need the best sum ending at `j−1` (Kadane).
+- Longest valid window ending at `j` → I need the smallest valid `left` (sliding window).
+
+---
+
 ## P1: Prefix Sum
+
+### Intuition — How to Think
+- **Brute force:** for every query `(L, R)`, loop and add → O(n) per query.
+- **Observation:** `sum(L..R)` = (sum of everything up to R) − (sum of everything before L). Both parts are "sum from the start", so compute them **once**.
+- **The real power is the rewrite:** any condition on a subarray sum becomes a condition on **two prefix values**. `sum(i+1..j) = k` becomes `prefix[j] − prefix[i] = k`, which becomes "have I seen `prefix[j] − k` before?" That's a lookup, so use a hashmap.
+- **What to store in the map depends on the question:**
+  - Count subarrays → store **how many times** each prefix appeared.
+  - Longest subarray → store the **first index** each prefix appeared.
+  - Exists or not → a **set** is enough.
+- **Seed the map** with prefix 0 (the empty prefix before the array), or you'll miss subarrays that start at index 0.
+- The same idea works for any operation you can "undo": XOR (`a ^ b ^ b = a`) and counts. It does **not** work for max/min, because you can't subtract a max.
 
 ### The Core Idea
 > "Precompute running totals so any range sum becomes O(1)"
@@ -58,6 +98,8 @@ int rangeSum(int L, int R) {
 
 **Problem:** Given an integer array `nums` (can have negatives) and integer `k`, return the **total count** of contiguous subarrays whose sum equals `k`.
 
+**Intuition:** Stand at index `j` with running sum `S`. A subarray ending here sums to `k` exactly when some earlier running sum was `S − k`, because chopping off that prefix leaves `k`. So "count subarrays" becomes "how many times have I seen `S − k` before?" A frequency map answers that in O(1).
+
 **Approach (Prefix Sum + HashMap):**
 - Naive O(n²) checks every subarray. Smart move: walk left→right computing `running = prefix[j]`. Any subarray ending at `j` with sum `k` corresponds to an earlier `prefix[i] = running - k`.
 - Store frequencies of prefix sums seen so far in a HashMap; at each step, add `freq[running - k]` to the answer.
@@ -87,6 +129,8 @@ This is what allows subarrays that begin at index `0` to be counted correctly.
 ### Example: Longest Subarray with Sum K
 
 **Problem:** Given an array `A` (which may contain negative numbers) and integer `k`, return the **length** of the longest contiguous subarray whose sum equals `k`. Return 0 if none exists.
+
+**Intuition:** Same lookup as LC 560, but now you want the **longest** subarray, so you want the left end as far back as possible. When a prefix value repeats, keep the **first** index where it appeared and never overwrite it.
 
 **Approach (Prefix Sum + HashMap, store earliest index):**
 - Same observation as LC 560: subarray `(i, j]` sums to `k` iff `prefix[j] - prefix[i] = k`.
@@ -147,6 +191,8 @@ i  A[i]  running  need(running-k)  longest
 
 ### The 0→-1 Trick (for 0s and 1s problems)
 > Replace 0 with -1. Now "equal 0s and 1s" becomes "subarray sum = 0".
+
+**Intuition:** "Equal count of two things" means they cancel out. Give one of them `+1` and the other `−1`, and "balanced" becomes "sums to 0". The same trick works for any "equal number of X and Y" problem.
 ```
 [1,0,1,1,0] → [1,-1,1,1,-1]
 Longest subarray with sum=0 → longest with equal 0s and 1s.
@@ -158,6 +204,13 @@ Longest subarray with sum=0 → longest with equal 0s and 1s.
 
 > Already covered in: `difference_array_prefix_sum_notes.md`
 > Key: Range updates in O(1), reconstruct in O(n).
+
+### Intuition — How to Think
+- **Brute force:** for each update "add `v` to `[L, R]`", loop over the range → O(n) per update.
+- **Observation:** inside the range, neighbouring cells change by the **same** amount, so the *difference* between them doesn't change. Only the two **edges** change: the value jumps up at `L` and drops back down after `R`.
+- So record only the edges: `diff[L] += v`, `diff[R+1] -= v`. At the end, a prefix sum over `diff` turns those edges back into real values.
+- **Think of it as a light switch:** turn on at `L`, turn off after `R`. The prefix sum tells you what's "on" at each position.
+- **Trigger:** many range updates first, then one read at the end. If reads and updates are mixed, you need a Segment Tree / BIT instead.
 
 ### Questions
 
@@ -171,6 +224,13 @@ Longest subarray with sum=0 → longest with equal 0s and 1s.
 ---
 
 ## P3: Two Pointers
+
+### Intuition — How to Think
+- **Brute force:** try every pair `(i, j)` → O(n²).
+- **Key observation (converging):** in a **sorted** array, if `A[l] + A[r]` is too small, then pairing `A[l]` with anything left of `r` is *also* too small. So `A[l]` is useless and you can move `l++`. Each comparison **eliminates a whole row** of pairs. That's why it's O(n).
+- **Ask: "When I compare, can I safely throw one side away?"** If yes, it's two pointers. Sorting is usually what makes that possible.
+- **Same direction (fast/slow):** one pointer **reads**, the other **writes**. `slow` marks where the next "good" element should go. Use it for in-place filtering: remove duplicates, move zeroes, remove an element.
+- **Partition (Dutch flag):** pointers mark the **borders between regions**. Each step puts one unknown element into its correct region.
 
 ### The Core Idea
 > Use two indices that move toward/away from each other to avoid O(n²) nested loops.
@@ -210,6 +270,8 @@ for (int fast = 1; fast < n; fast++) {
 
 **Problem:** Array contains only values 0, 1, 2 (representing red/white/blue). Sort it **in-place in one pass** using O(1) extra space — no library sort, no counting then rewriting.
 
+**Intuition:** Picture the array as four zones: **0s | 1s | unknown | 2s**. Your job is to shrink the unknown zone one element at a time. A 0 gets swapped to the front zone, a 2 gets swapped to the back zone, and a 1 just stays. After swapping a 2 to the back, the element that came back from there is still **unknown**, so check it again before moving on.
+
 **Approach (3-way partition / Dutch National Flag):**
 - Maintain three regions via three pointers: `[0..lo-1]` = 0s, `[lo..mid-1]` = 1s, `[hi+1..n-1]` = 2s. The unknown region is `[mid..hi]`.
 - Inspect `A[mid]`:
@@ -233,6 +295,8 @@ while (mid <= hi) {
 **Three Sum (LC 15)**
 
 **Problem:** Given an integer array `nums`, return **all unique triplets** `[a, b, c]` such that `a + b + c == 0`. The result must not contain duplicate triplets.
+
+**Intuition:** Three unknowns is hard, two is easy. **Fix one number**, and the rest becomes "find a pair that sums to `−A[i]`", which is Two Sum II on a sorted array. Sorting also puts duplicates next to each other, so skipping repeats is just "skip if same as the previous one". This generalizes: **k-Sum = fix one + (k−1)-Sum**.
 
 **Approach (Sort + fix one + two pointers):**
 - Sort the array — this both enables two-pointer search and makes duplicate skipping easy (equal values are adjacent).
@@ -258,6 +322,11 @@ for (int i = 0; i < n - 2; i++) {
 **Trapping Rain Water (LC 42)**
 
 **Problem:** Given non-negative integers representing an elevation map (bar heights of width 1), compute how much rain water can be trapped between the bars after raining.
+
+**Intuition:**
+- Think about **one column**: water above it = `min(tallest on left, tallest on right) − its height`.
+- Computing both maxes for every column with two arrays works (O(n) space).
+- **Two-pointer insight:** you don't need the *exact* taller side. You only need to know which side is the **bottleneck**. If `leftMax < rightMax`, the water at `left` is decided by `leftMax` alone, because the right side is guaranteed to be at least that tall. So settle the smaller side and move it inward.
 
 **Approach (Two Pointers with running max):**
 - Water above index `i` = `min(maxLeft[i], maxRight[i]) - height[i]`. A prefix-max + suffix-max approach uses O(n) space.
@@ -300,6 +369,16 @@ while (left <= right) {
 ---
 
 ## P4: Sliding Window
+
+### Intuition — How to Think
+- **Brute force:** check every subarray → O(n²), and often O(n³) if you recompute each one.
+- **Fixed window:** moving the window one step changes only **two** elements: one enters and one leaves. Update the answer with those two instead of recomputing everything.
+- **Variable window:** for each right end, find the **best left end**. The key property is that **when the window is invalid, making it bigger can't fix it**. So the left pointer only ever moves forward. Both pointers move at most n times → O(n).
+- **Ask: "If a window is invalid, is every bigger window that contains it also invalid?"** If yes, sliding window works. That's why all-positive numbers matter: with negatives, a bigger window can become valid again.
+- **Template in words:** expand right → while invalid, shrink left → record the answer.
+  - "Longest" → record the answer **after** shrinking (the window is valid).
+  - "Shortest" → record the answer **while** shrinking (each valid window is a candidate).
+- **Counting "exactly K" is hard, "at most K" is easy** → use `exactly(K) = atMost(K) − atMost(K−1)`.
 
 ### The Core Idea
 > Maintain a "window" [left, right] over the array. Expand right, shrink left when condition breaks.
@@ -364,6 +443,8 @@ For these cases, use:
 
 **At Most K Distinct** → `atMost(k) - atMost(k-1)`
 
+**Intuition:** "Exactly k" doesn't shrink cleanly. A window with too few distinct values needs to **grow**, and a window with too many needs to **shrink**, so one left pointer can't handle both. "At most k" only ever needs shrinking, so it fits the template. Count "at most" twice and subtract. Also, for a valid window `[left, right]`, the number of valid subarrays ending at `right` is `right − left + 1`.
+
 This is a counting trick.
 
 `atMost(k)` = number of subarrays that contain **at most k distinct values**.
@@ -392,6 +473,8 @@ This pattern is used in problems like:
 **Minimum Window Substring (LC 76)** — Classic Hard
 
 **Problem:** Given strings `s` and `t`, return the **shortest substring** of `s` that contains every character of `t` (counting multiplicity). Return `""` if no such substring exists.
+
+**Intuition:** It's a **shortest** window: expand until valid, then squeeze from the left as long as it stays valid, recording each valid size. Checking "do I have every character?" by comparing two maps every step would be slow. Instead keep one counter, `have`, for "how many distinct characters are fully satisfied". The window is valid when `have == need.size()`.
 
 **Approach (Variable Sliding Window + frequency maps):**
 - Build `need[c]` = required count of each character from `t`. Maintain a `have` count of "characters currently satisfied" — increment only when a character's window count reaches its `need`.
@@ -452,6 +535,12 @@ This is different from the "sum" window:
 ### The Core Idea — Maximum Subarray (LC 53)
 
 **Problem:** Given an integer array `nums` (may contain negatives), find the contiguous subarray with the **largest sum** and return that sum.
+
+**Intuition:**
+- **Brute force:** for each start, extend to every end → O(n²).
+- **Fix the right end instead:** what's the best subarray that ends **exactly** at `i`? It's either `A[i]` alone, or `A[i]` added to the best subarray ending at `i−1`. Nothing else is possible.
+- So carry one number forward. If the carried sum is **negative**, it can only drag you down, so drop it and start fresh at `i`.
+- This is really a 1-D DP whose table collapses into a single variable. Keep that in mind, because the variations (product, one deletion, circular) are just tweaks to the state.
 
 **Approach (Kadane's DP):**
 - Define `maxEndingHere[i]` = max sum of any subarray ending **exactly** at index `i`.
@@ -515,6 +604,8 @@ for (int i = 1; i < n; i++) {
 
 **Problem:** Given an integer array `nums`, find the contiguous subarray with the **largest product** and return that product.
 
+**Intuition:** With sums, a big running value is always good. With products, a **very negative** running value is also valuable, because one more negative number flips it into the biggest positive. So carry **two** values: the largest and the smallest product ending here. A negative number swaps their roles. A zero resets both.
+
 **Approach (Kadane variant — track max AND min):**
 - Sum is monotonic under addition, but product is not: a large negative × another negative can flip to the new maximum. So we cannot just track the running max.
 - Track both `maxProd` and `minProd` ending at the current index. When `A[i] < 0`, swap them — the previous max times a negative is the new candidate for min, and vice versa.
@@ -536,6 +627,8 @@ for (int i = 1; i < n; i++) {
 **Maximum Circular Subarray Sum (LC 918):**
 
 **Problem:** Given a **circular** integer array `nums` (the end wraps to the beginning), find the maximum possible sum of a non-empty contiguous subarray. A subarray may wrap around.
+
+**Intuition:** Either the best subarray stays in the middle (normal Kadane), or it **wraps around** the ends. If it wraps, what's left out is a normal middle chunk. Maximizing what you keep is the same as **minimizing what you leave out**: `total − minSubarray`. So run Kadane twice, once for max and once for min. Watch the all-negative case, where "leave out everything" would mean an empty subarray, which isn't allowed.
 
 **Approach (Two-case Kadane):**
 - Case A — best subarray does **not** wrap: standard Kadane on `nums`.
@@ -565,6 +658,13 @@ Answer = max(
 ---
 
 ## P6: Binary Search on Arrays
+
+### Intuition — How to Think
+- Binary search isn't really about sorted arrays. It's about a **yes/no question whose answers look like `NO NO NO YES YES YES`**. If one comparison tells you which half the answer is in, you can throw the other half away.
+- **On a sorted array:** "is `A[mid] >= target`?" gives exactly that `NO…YES` shape.
+- **On the answer space:** when the problem says "minimize the maximum" or "maximize the minimum", stop searching the array and **guess the answer instead**. Ask "if the answer were `mid`, could I make it work?" If `mid` works, every bigger value works too (that's monotonicity). So binary search for the first `mid` that works.
+- **The real work is the feasibility check.** It's usually a simple greedy O(n) pass. Binary search just wraps around it.
+- **Rotated arrays:** the whole array isn't sorted, but at least **one half always is**. Use the sorted half to decide where the target can be.
 
 ### Two Scenarios
 
@@ -598,6 +698,8 @@ return left;
 ### Rotated Sorted Array — Search in Rotated Sorted Array (LC 33)
 
 **Problem:** A sorted ascending array of **distinct** values has been rotated at an unknown pivot (e.g., `[4,5,6,7,0,1,2]`). Given a target, return its index, or `-1` if absent. Must run in O(log n).
+
+**Intuition:** Cut a rotated array anywhere and **one side is a normal sorted run**, since the "break point" can only be on one side. On a sorted run you can check "is the target inside?" with just its two ends. If yes, go there. If no, the target must be on the messy side, so go there instead. Either way you drop half.
 
 **Approach (Modified Binary Search):**
 - Key invariant: at any `mid`, **at least one of the two halves** `[left..mid]` and `[mid..right]` is fully sorted (no pivot inside it). Check which.
@@ -649,6 +751,15 @@ while (left <= right) {
 
 ## P7: Sorting + Greedy
 
+### Intuition — How to Think
+- **Why sort?** Sorting puts related items **next to each other**. For intervals, sorting by start means anything that overlaps the current interval must come right after it, so you never need to look back.
+- **Greedy** = make the locally best choice and never undo it. It's only correct if you can argue: "choosing this now never makes a future option worse".
+- **Which key to sort by?**
+  - **Merging / covering** → sort by **start** (process intervals in the order they open).
+  - **Keep the most non-overlapping / remove the fewest** → sort by **end** (the interval that finishes first leaves the most room for the rest).
+  - **Rooms / platforms needed** → split into start and end **events** and sweep, counting how many are open.
+- **Sanity check a greedy idea:** try to build a small counter-example. If you can't break it in 2–3 tries, it's probably right. If you can, it's likely DP.
+
 ### When to Use
 - "Merge overlapping intervals"
 - "Meeting rooms / scheduling"
@@ -658,6 +769,8 @@ while (left <= right) {
 ### Merge Intervals Template — Merge Intervals (LC 56)
 
 **Problem:** Given an array of intervals `[[start, end], ...]`, merge all overlapping intervals and return the resulting list (intervals are considered overlapping if they share at least one point).
+
+**Intuition:** Without sorting, any interval could overlap any other → O(n²). After sorting by start, intervals come in the order they open. An interval either starts before the current merged block ends (overlap, so stretch the block) or after it (gap, so start a new block). You only ever compare with the **last** merged block.
 
 **Approach (Sort by start + linear sweep):**
 - Sort intervals by start time. After sorting, any interval that overlaps the current "open" interval must come right after it (no later interval has an earlier start).
@@ -699,6 +812,15 @@ for (int i = 1; i < intervals.length; i++) {
 
 ## P8: HashMap / Frequency Map
 
+### Intuition — How to Think
+- **A hashmap trades memory for "have I seen this before?" in O(1).** Whenever your brute force has an inner loop that *searches* for something, ask whether you could have remembered it instead.
+- **Rewrite the condition so one side is known:** `A[i] + A[j] = target` becomes "while standing at `j`, look up `target − A[j]`". That turns a pair search into a single pass.
+- **Choose what to store:**
+  - value → index (Two Sum)
+  - value → count (anagrams, top-k, subarray-sum counting)
+  - key → group (Group Anagrams, where the key is the sorted word or a char-count signature)
+- **When O(1) extra space is required** and values fall in `[1, n]`, the **array itself can be the hashmap**: index `x − 1` is the "slot" for value `x`.
+
 ### Core Uses
 
 1. **Count frequencies** → O(1) lookup
@@ -709,6 +831,8 @@ for (int i = 1; i < intervals.length; i++) {
 **Two Sum (LC 1)**
 
 **Problem:** Given an integer array `nums` and an integer `target`, return the **indices** of the two numbers that add to `target`. Exactly one solution exists; you may not use the same element twice.
+
+**Intuition:** For each number, you already know exactly which partner you need: `target − x`. So the question becomes "have I seen that partner already?" Remember every number you pass in a map, and each check is O(1). Check **before** inserting so a number can't pair with itself.
 
 **Approach (HashMap of complements, one pass):**
 - For each `A[i]`, the complement needed is `target - A[i]`. If we've already seen the complement, we have our pair.
@@ -728,6 +852,11 @@ for (int i = 0; i < n; i++) {
 ### First Missing Positive — LC 41 (No extra space)
 
 **Problem:** Given an unsorted integer array `nums`, return the **smallest positive integer** missing from it. Must run in O(n) time and use O(1) extra space.
+
+**Intuition:**
+- With n numbers, the answer can only be in `[1, n+1]`. In the best case, `1..n` are all present and the answer is `n+1`. Anything ≤ 0 or > n doesn't matter.
+- You'd normally use a set of seen numbers, but extra space isn't allowed. **Use the array as the set:** put value `x` at index `x − 1`, like returning each book to its numbered shelf.
+- After that, the first shelf holding the wrong book tells you the missing number.
 
 **Approach (Cyclic sort / in-place hashing):**
 - Observation: the answer must lie in `[1, n+1]` where `n = nums.length`. Any value `≤ 0` or `> n` is irrelevant.
@@ -768,6 +897,12 @@ return n + 1;
 
 ## P9: Monotonic Stack
 
+### Intuition — How to Think
+- **Brute force:** for each element, scan outward for the nearest bigger/smaller → O(n²).
+- **Key observation:** elements still **waiting** for their answer naturally form a sorted line. A new element only needs to deal with the **end** of that line, which is a stack.
+- Each element enters once and leaves once → O(n).
+- Full intuition, including "pop = resolved vs pop = useless": see [Stack & Queue → How to Think](../stack-queue/04_stack_queue_patterns.md#how-to-think--stack-intuition).
+
 ### The Core Idea
 > Maintain a stack that is always **increasing** or **decreasing**.
 > This gives O(n) solution to "next greater/smaller element" problems.
@@ -775,6 +910,8 @@ return n + 1;
 ### Next Greater Element Template (LC 496 / 503 / 739)
 
 **Problem:** For each index `i`, find the value of the **next** element to its right that is strictly greater than `A[i]`. If none exists, output `-1` for that index.
+
+**Intuition:** Keep a line of elements that haven't found a bigger element yet. When a new element arrives, everyone at the end of the line who is smaller than it has found their answer and leaves. Then the new element joins the line.
 
 **Approach (Monotonic Decreasing Stack):**
 - Maintain a stack of **indices** whose values are in decreasing order from bottom to top (i.e., waiting for their "next greater").
@@ -800,6 +937,8 @@ for (int i = 0; i < n; i++) {
 ### Largest Rectangle in Histogram (LC 84)
 
 **Problem:** Given non-negative integers representing the heights of histogram bars (each width 1), return the area of the **largest rectangle** that fits entirely within the histogram.
+
+**Intuition:** Don't fix the rectangle's edges, fix its **shortest bar**. If bar `j` is the shortest, the rectangle stretches until it hits a shorter bar on each side. So you need the previous smaller and the next smaller bar for every `j`, which is a monotonic increasing stack.
 
 **Approach (Monotonic Increasing Stack):**
 - For each bar `h`, the largest rectangle with `h` as its **minimum height** spans from "previous smaller bar + 1" on the left to "next smaller bar - 1" on the right. Compute these boundaries with one stack pass.
@@ -841,11 +980,21 @@ for (int i = 0; i <= n; i++) {
 
 ## P10: Matrix Traversal
 
+### Intuition — How to Think
+- Matrix problems are usually **index bookkeeping**, not clever algorithms. Before coding, decide what you're tracking: boundaries, a direction, or a coordinate formula.
+- **Spiral / layer problems** → keep four walls (`top, bottom, left, right`) and move a wall inward after walking it.
+- **Rotation / reflection** → break a hard move into easy ones you can do in place: **rotate = transpose + reverse**.
+- **In-place with O(1) space** → reuse part of the matrix (the first row/column) as scratch space for markers.
+- **Diagonals** → cells on the same diagonal share `i − j`, and cells on the same anti-diagonal share `i + j`.
+- **Grid connectivity (islands, regions)** → it's really a graph. Use DFS/BFS (see Graphs).
+
 ### Common Tricks
 
 **Spiral Order — Spiral Matrix (LC 54):**
 
 **Problem:** Given an `m × n` matrix, return all elements in **spiral order**: traverse the outermost ring clockwise (right, down, left, up), then move inward and repeat.
+
+**Intuition:** Think of peeling an onion. Walk the outer ring along four walls, and after walking each wall, push it one step inward. Stop when the walls cross. The only trap is a single leftover row or column, where you'd walk it twice. The `if` guards prevent that.
 
 **Approach (Four shrinking boundaries):**
 - Maintain `top`, `bottom`, `left`, `right` boundaries. In each loop iteration, walk one full ring:
@@ -870,6 +1019,8 @@ while (top<=bottom && left<=right) {
 
 **Problem:** Given an `n × n` 2D matrix representing an image, rotate it 90 degrees clockwise **in-place** (no extra matrix).
 
+**Intuition:** Rotating cells directly means a 4-way swap with tricky indices. Instead, notice that a 90° rotation is just two simple **reflections**. Flip across the main diagonal (transpose), then flip left-right (reverse each row). Both are easy pairwise swaps.
+
 **Approach (Transpose + reverse rows):**
 - Observation: rotating 90° clockwise = transpose (reflect along main diagonal) + reverse each row.
 - Step 1: For `i < j`, swap `matrix[i][j]` with `matrix[j][i]`. After this, columns become rows (but mirrored).
@@ -885,6 +1036,8 @@ Step 2: Reverse each row
 **Set Matrix Zeros — Set Matrix Zeroes (LC 73):**
 
 **Problem:** Given an `m × n` matrix, if a cell is `0`, set its **entire row and column** to `0`. Do it **in-place** with O(1) extra space (the obvious O(m+n) auxiliary arrays are not allowed for the optimal solution).
+
+**Intuition:** You can't zero cells as you scan, because new zeros would trigger more zeros. So first **record** which rows and columns to clear, then clear them. The easy version uses two extra arrays. To get O(1) space, store those markers in the matrix's **own first row and first column**, and remember separately whether those two lines originally contained a zero.
 
 **Approach (First row / first column as in-place markers):**
 - Use the matrix's first row and first column themselves to record which rows/cols need zeroing — saves the auxiliary arrays.
@@ -972,4 +1125,4 @@ Array problem?
 
 ---
 
-> **Next:** [String Patterns](../02_string_patterns.md) | [Back to Index](../DSA_MASTER_INDEX.md)
+> **Next:** [String Patterns](../strings/02_string_patterns.md) | [Back to Index](../DSA_MASTER_INDEX.md)

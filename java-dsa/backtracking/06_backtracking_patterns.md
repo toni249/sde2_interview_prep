@@ -16,6 +16,43 @@ BACKTRACKING
 
 ---
 
+## How to Think — Backtracking Intuition
+
+### When to reach for backtracking
+- The problem says **"return ALL"** (all subsets, all permutations, all valid boards, all paths).
+- Or it asks **"is there ANY arrangement that satisfies these constraints?"** and there's no smarter structure (Sudoku, N-Queens, word search).
+- The input is **small** (n ≤ ~15–20). An exponential answer is expected.
+
+> If it asks for a **count** or **min/max** instead of the list itself, check DP first. Backtracking with overlapping subproblems = memoization.
+
+### Think of it as walking a decision tree
+Every backtracking problem is: **"I make a sequence of choices. At each step, what are my options?"**
+```
+            []                 ← start: nothing chosen
+       /    |    \
+     [a]   [b]   [c]           ← choice 1
+    /  \    |
+ [a,b][a,c][b,c]               ← choice 2
+```
+You walk this tree with DFS. **Choose** → go deeper → **un-choose** (undo) → try the next option.
+
+### Before coding, answer 4 questions
+1. **What is one "choice"?** Pick an element? Pick a column for this row? Pick where to cut?
+2. **What are the options at each step?** All unused elements (permutations)? Only elements after `start` (subsets/combinations)? 4 directions (grid)?
+3. **When is a path complete (base case)?** Length `n`? Sum hits target? Every row filled?
+4. **When can I stop early (pruning)?** Sum exceeds target? Queen is attacked? Character mismatch?
+
+### Order matters or not? This decides `start` vs `used[]`
+| | Order matters? | How to pick next |
+|-|----------------|------------------|
+| Subsets / Combinations | No (`[1,2]` = `[2,1]`) | Only pick from `start` onwards → never look back |
+| Permutations | Yes (`[1,2]` ≠ `[2,1]`) | Pick any **unused** element → `used[]` array |
+
+### Duplicates in input → sort + skip same value at the same level
+If two siblings in the tree would make the same choice, their whole subtrees are identical. Sort, then skip `nums[i] == nums[i-1]` at the same level.
+
+---
+
 ## The Backtracking Template
 
 ```java
@@ -39,9 +76,16 @@ void backtrack(result, currentPath, choices) {
 
 ## P1: Subsets
 
+### Intuition — How to Think
+- For every element, you make one yes/no decision: **take it or leave it**. n elements → 2ⁿ subsets.
+- To avoid producing the same subset twice in different orders (`[1,2]` and `[2,1]`), **only move forward**: after choosing index `i`, the next choice comes from `i+1` onwards. That's the `start` parameter.
+- **Every node in the tree is a valid subset**, not just the leaves. So record the path at the **start** of every call, with no base-case check needed.
+
 ### Variation 1: All Subsets — No Duplicates (LC 78)
 
 **Problem:** Given an integer array `nums` with all distinct elements, return all possible subsets (the power set). Order of output doesn't matter; no duplicates.
+
+**Intuition:** Build subsets by adding elements only in increasing index order. That way `[1,3]` can be built but `[3,1]` never is, so each subset appears exactly once. Every partial path you build along the way is itself a subset, so save it at every step.
 
 **Approach (Include/exclude choice tree):**
 - **Choice tree:** at each index, two choices — include `nums[i]` or skip it. That gives 2^n leaves.
@@ -86,6 +130,8 @@ Result: [], [1], [1,2], [1,2,3], [1,3], [2], [2,3], [3]  → 2^3 = 8 subsets
 
 **Problem:** Given an integer array `nums` that may contain duplicates, return all possible **unique** subsets.
 
+**Intuition:** With `[1, 2, 2]`, starting a branch with the first `2` and starting one with the second `2` produce identical subtrees. Sort so equal values sit together, then at each level **only try the first copy** of a value. Going **deeper** with the second copy is still fine (that's how you get `[2,2]`). Only **sibling** repeats are skipped.
+
 **Approach (Sort + skip-duplicate-at-same-level):**
 - **Sort first** so duplicates are adjacent.
 - **Pruning rule:** at the **same recursion depth**, never start with a value identical to the one we just tried — that would generate a subset already produced.
@@ -119,9 +165,17 @@ void backtrack(int[] nums, int start, List<Integer> path, List<List<Integer>> re
 
 ## P2: Permutations
 
+### Intuition — How to Think
+- Think of filling `n` slots one by one. For slot 1 you have n options, for slot 2 you have n−1, and so on. That's n! arrangements.
+- Order matters now, so you can't use the "only move forward" trick. Any **unused** element can go in the next slot. Track that with a `used[]` array.
+- The base case is simple: all slots filled (`path.size() == n`).
+- **Duplicates:** identical values are interchangeable. Force them to be used **left to right**, so the second copy can only be placed after the first one has been.
+
 ### Variation 1: All Permutations — No Duplicates (LC 46)
 
 **Problem:** Given an array `nums` of distinct integers, return all possible permutations (n! total).
+
+**Intuition:** At each position, try every number you haven't placed yet. Place it, fill the remaining positions the same way, then take it back and try the next number. `used[]` answers "is this one already placed?" in O(1).
 
 **Approach (Used-array choice tree):**
 - **Choice tree:** at each level, pick any *unused* index (not constrained by `start` because order matters).
@@ -157,6 +211,8 @@ void backtrack(int[] nums, boolean[] used, List<Integer> path, List<List<Integer
 
 **Problem:** Array `nums` may contain duplicates. Return all **unique** permutations.
 
+**Intuition:** Swapping two identical `1`s doesn't create a new permutation, but plain backtracking would count it as one. Fix: treat equal values as if they were labelled `1a, 1b`, and only allow `1b` to be placed **after** `1a` is already placed. That's the `!used[i-1]` check: if the earlier copy is still unused, skip this copy.
+
 **Approach (Sort + canonical-pick rule):**
 - **Sort** so duplicates are adjacent.
 - **Pruning rule:** when several positions hold the same value, always use them in **left-to-right order**. Concretely: skip `nums[i]` if `nums[i] == nums[i-1]` AND `used[i-1] == false` (meaning we previously chose to skip the identical earlier copy at this level — so picking this one would just produce a permutation we already produced via the other branch).
@@ -187,6 +243,11 @@ void backtrack(int[] nums, boolean[] used, List<Integer> path, List<List<Integer
 
 **Problem:** Rearrange `nums` into the lexicographically next-greater permutation in-place. If it's already the largest permutation (descending), wrap around to the smallest (ascending). O(1) extra space.
 
+**Intuition:**
+- Think of a car odometer: to get the next number you change the **rightmost** digit that can still go up, and reset everything after it to the smallest possible.
+- Scan from the right. A descending tail like `…5 4 3 1` is already at its **maximum**, so nothing in it can go up.
+- The first element **before** that tail that is smaller than its right neighbour is the one to bump. Bump it to the next bigger value from the tail (swap), then make the tail as small as possible (reverse it to ascending).
+
 **Approach (Three-step trick):**
 - **Step 1 — Find the pivot:** Scan from the right, find the first index `i` such that `nums[i] < nums[i+1]`. Everything to the right of `i` is in descending order (a "suffix" that can't grow further on its own).
 - **Step 2 — Swap:** Find the smallest element in the descending suffix that is still larger than `nums[i]` (scan from right, first `j` with `nums[j] > nums[i]`). Swap `nums[i]` and `nums[j]`.
@@ -215,9 +276,20 @@ void nextPermutation(int[] nums) {
 
 ## P3: Combinations
 
+### Intuition — How to Think
+- Same skeleton as subsets (order doesn't matter → `start` index), but with a **target**: a sum, a size `k`, or "the whole string is used up".
+- **The recursion index controls reuse:**
+  - Recurse with `i` → the same element can be picked **again** (unlimited reuse).
+  - Recurse with `i + 1` → each element is used **at most once**.
+- **Track what's left, not what's used:** pass `remaining = target − sum`. The base case becomes `remaining == 0`, and pruning becomes `if (cand > remaining) break`.
+- **Sort first** so you can `break` (not just `continue`) as soon as a candidate is too big. Everything after it is bigger.
+- **"Partition a string"** problems are combinations too: the choice is **where to make the next cut**, and pruning means the piece must be valid (a palindrome, a dictionary word, ...).
+
 ### Variation 1: Combination Sum (LC 39) — Unlimited Reuse
 
 **Problem:** Given an array `candidates` of distinct positive integers and a target. Return all **unique combinations** that sum to target. Each candidate may be used **unlimited** times. Combinations are sets (order doesn't matter).
+
+**Intuition:** It's subsets with two changes. (1) You may pick the same number again, so after picking `cands[i]`, stay at `i` instead of moving to `i+1`. (2) You stop when the remaining target hits 0. Since the array is sorted, once a candidate is bigger than what's left, every later one is too, so `break`.
 
 **Approach (Start-index + same-index recurse):**
 - **Choice tree:** at each call, choose any candidate from index `start` onwards (enforces sorted order in output → no duplicate combinations).
@@ -250,6 +322,8 @@ void backtrack(int[] cands, int remaining, int start, List<Integer> path, List<L
 
 **Problem:** Input may contain duplicates. Each element may be used **at most once**. Return all unique combinations summing to target.
 
+**Intuition:** Take Combination Sum and apply two switches you already know. "Use at most once" means recurse with `i + 1`. "Duplicates in input" means sort and skip a value that equals its previous sibling at the same level. Nothing new, just combining rules from Subsets II.
+
 **Approach (Sort + skip-at-level + i+1 recurse):**
 - **Sort** the array to group duplicates.
 - Use the same start-index pattern as LC 39, but recurse with `i + 1` (no reuse).
@@ -276,6 +350,8 @@ void backtrack(int[] cands, int remaining, int start, List<Integer> path, List<L
 
 **Problem:** Find all unique combinations of exactly `k` numbers from 1..9 that sum to `n`. Each digit used at most once.
 
+**Intuition:** It's Combination Sum II on the fixed list `1..9` with **two** targets at once: size `k` and sum `n`. Stop a branch as soon as either target is hit or broken. It succeeds only when both hit exactly together.
+
 **Approach (Bounded combination with two stop conditions):**
 - **Choice tree:** at each step pick a digit from `start..9`; recurse with `start = digit + 1`.
 - **Base cases (two):**
@@ -290,6 +366,8 @@ void backtrack(int[] cands, int remaining, int start, List<Integer> path, List<L
 ### Variation 4: Letter Combinations of Phone Number (LC 17)
 
 **Problem:** Given a string of digits 2–9 (e.g., "23"), return all possible letter combinations the digits could represent using the classic phone keypad mapping. "23" → ["ad","ae","af","bd","be","bf","cd","ce","cf"].
+
+**Intuition:** Each digit is one level of the tree, and its letters are the branches. You're not choosing *whether* to use something. You're choosing *which* letter at each position. So depth = number of digits, and every leaf is an answer. No pruning is needed.
 
 **Approach (Cartesian-product backtracking):**
 - **Choice tree:** at depth `idx`, the choices are the 3–4 letters mapped to `digits[idx]`. Branching factor = letters per digit (3 or 4).
@@ -320,6 +398,8 @@ void backtrack(String digits, int idx, StringBuilder path, List<String> result) 
 ### Variation 5: Palindrome Partitioning (LC 131)
 
 **Problem:** Partition string `s` such that every substring of the partition is a palindrome. Return all possible palindromic partitionings.
+
+**Intuition:** Read the string left to right and ask "where does the **first piece** end?" Try every possible end. If that piece is a palindrome, keep it and solve the rest of the string the same way. If it isn't, skip the whole branch. When you've consumed the entire string, the pieces you collected are one valid answer.
 
 **Approach (Choose-a-cut backtracking):**
 - **Choice tree:** at position `start`, try every possible **end** position; the substring `s[start..end-1]` becomes a partition piece **only if** it is a palindrome (this is the pruning gate).
@@ -352,9 +432,18 @@ void backtrack(String s, int start, List<String> path, List<List<String>> result
 
 ## P4: Grid Backtracking
 
+### Intuition — How to Think
+- **Choice:** which cell to step to next (path problems), or which value to put in this cell (constraint puzzles).
+- **Path problems (word search, maze):** DFS from a cell, **mark it visited** while it's on the current path, and **unmark** when you return so other paths can use it. That unmarking is the "backtrack".
+- **Constraint puzzles (N-Queens, Sudoku):** fill one slot at a time and **check the constraints before going deeper**. A bad placement kills the whole subtree right away. That check is what makes these feasible at all.
+- **Make the validity check O(1)** by tracking what's used: column / diagonal sets for N-Queens, row / col / box sets for Sudoku.
+- **Return `boolean`** when you only need one solution (Sudoku, Word Search), so you can stop the moment it's found.
+
 ### Variation 1: Word Search (LC 79)
 
 **Problem:** Given an `m × n` board of characters and a `word`, return true if `word` can be constructed from sequentially adjacent (up/down/left/right) cells where the same cell is not used more than once.
+
+**Intuition:** Try every cell as the starting letter. From there, the word must continue into a neighbour that matches the next letter, which is a DFS. A cell can't be reused in the same path, so **mark it** while you're standing on it and **unmark** it when you step back. The moment any direction completes the word, stop.
 
 **Approach (DFS + in-place visited marker):**
 - **Choice tree:** from every starting cell, DFS in 4 directions matching the next character of `word`.
@@ -393,6 +482,11 @@ boolean dfs(char[][] board, String word, int i, int j, int k) {
 ### Variation 2: N-Queens (LC 51) — FAANG Classic
 
 **Problem:** Place `n` queens on an `n × n` chessboard so that no two queens attack each other (share a row, column, or diagonal). Return all distinct solutions.
+
+**Intuition:**
+- Every row must contain **exactly one** queen. So don't choose cells, choose **"which column for this row?"** That removes all row conflicts for free.
+- Go row by row. Before placing, check that the column and both diagonals are free. If no column works, back up and move the previous queen.
+- **Diagonal trick:** cells on the same `↘` diagonal share `row − col`, and cells on the same `↙` diagonal share `row + col`. Three boolean arrays make the check O(1).
 
 **Approach (Row-by-row placement with constraint check):**
 - **Choice tree:** process **one row at a time** — pick a column for the queen in this row, then recurse to the next row. This automatically prevents two queens sharing a row.
@@ -438,6 +532,8 @@ boolean isValid(char[][] board, int row, int col) {
 
 **Problem:** Solve a 9×9 Sudoku puzzle in-place. Empty cells are marked `'.'`. Each row, each column, and each of the nine 3×3 sub-boxes must contain digits 1–9 exactly once. The puzzle is guaranteed to have a unique solution.
 
+**Intuition:** It's exactly how a person solves Sudoku by trial and error. Find the next empty cell and try a digit that doesn't break its row, column or box. Then move on. If you reach a cell where **no** digit fits, an earlier guess was wrong, so erase it and try the next digit there. Return `true` as soon as the board is full, so the first solution stops the search.
+
 **Approach (Cell-by-cell backtracking with three-fold constraint):**
 - **Choice tree:** find the next empty cell; for each digit `1..9`, check (a) row, (b) column, (c) 3×3 sub-box for conflicts; if valid, place the digit and recurse.
 - **Base case:** scanned all 81 cells with no empty → return true (solution found).
@@ -481,6 +577,16 @@ boolean isValid(char[][] board, int row, int col, char c) {
 ### Why Pruning Matters
 Without pruning, backtracking is brute-force exponential.
 Good pruning can reduce from `O(n!)` to near-polynomial.
+
+### Intuition — How to Think
+- Pruning means **cutting a branch as soon as you can prove nothing below it can succeed**. The earlier the cut, the bigger the subtree you skip.
+- For every partial path, ask: **"Can I already tell this is doomed?"**
+  - Sum already exceeds target → doomed.
+  - Queen already under attack → doomed.
+  - The next character doesn't match → doomed.
+  - Already worse than the best answer found so far → doomed (for min/max problems).
+- **Sort the input** to make pruning stronger. Once one candidate is too big, `break` instead of `continue`.
+- **Check before you recurse, not after.** Validating at the top of the next call still pays for the function call and the state changes.
 
 ### Pruning Techniques
 

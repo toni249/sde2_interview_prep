@@ -21,6 +21,48 @@ GRAPHS
 
 ---
 
+## How to Think — Graph Intuition
+
+> For a per-algorithm "why it works" summary, also see [Graph Theory → Graph Algorithm Intuition](00_graph_theory.md#55-graph-algorithm-intuition).
+
+### Step 1: Spot the hidden graph
+Most graph problems never say "graph". Ask: **"What are the things (nodes), and what connects them (edges)?"**
+
+| Problem talks about... | Nodes | Edges |
+|------------------------|-------|-------|
+| Grid of cells (islands, oranges, maze) | Cells | 4 (or 8) neighbours |
+| Courses / tasks with prerequisites | Tasks | "must come before" (directed) |
+| Words that differ by one letter | Words | One-letter change |
+| Accounts sharing emails, equations `a == b` | Emails / variables | "Same group" |
+| Cities and flights / roads with cost | Cities | Weighted edges |
+| States of a puzzle (lock, sliding board) | Each state | One legal move |
+
+### Step 2: Name the question, and the algorithm follows
+
+| What is being asked? | Algorithm |
+|----------------------|-----------|
+| Can I reach X? How many groups / islands? | **DFS or BFS** (either works) |
+| **Fewest steps** with every move costing the same | **BFS** (the first time you reach a node is the shortest) |
+| Fewest steps, but moves cost 0 or 1 | **0-1 BFS** (deque) |
+| **Cheapest path** with non-negative costs | **Dijkstra** |
+| Cheapest path with negative costs, or "at most K edges" | **Bellman-Ford** |
+| Cheapest between **every** pair, small n | **Floyd-Warshall** |
+| An order that respects dependencies / "is it possible to finish?" | **Topological sort** (Kahn's) |
+| Are these in the same group? (edges keep arriving) | **Union-Find (DSU)** |
+| Connect everything at minimum total cost | **MST** (Kruskal / Prim) |
+| Split into two sides with no edge inside a side | **Bipartite** 2-colouring |
+| Which single edge, if removed, disconnects the graph? | **Bridges** (Tarjan) |
+
+### Step 3: Always remember the two graph-only traps
+1. **Visited set.** Graphs can have cycles, unlike trees. Without `visited`, you loop forever.
+2. **Disconnected graphs.** Loop over **every** node as a possible start, not just node 0.
+
+### BFS vs DFS in one line
+- **BFS** spreads out in rings, so it's the one for **shortest distance** (unweighted).
+- **DFS** goes deep first, so it's the one for **exploring everything**, cycles, and ordering (finish times).
+
+---
+
 ## Graph Representations
 
 ```java
@@ -41,6 +83,13 @@ int[][] edges = {{u, v, weight}, ...};
 ---
 
 ## P1: BFS — Breadth-First Search
+
+### Intuition — How to Think
+- BFS is like dropping a stone in water. The ripple reaches everything 1 step away, then everything 2 steps away, and so on. So **the first time BFS reaches a node is via the shortest path** (when every edge costs the same).
+- **Mark visited when you add to the queue**, not when you remove from it. Otherwise the same node gets queued many times.
+- **Count levels** (`size = queue.size()` per round) when the answer is "number of steps / minutes / moves".
+- **Multi-source:** when there are several starting points that spread **at the same time** (all rotten oranges, all gates), put them **all** in the queue at the start. It's like one BFS from an imaginary super-source.
+- **Implicit graphs:** you don't need to build an adjacency list. Generate neighbours on the fly (4 grid directions, one-letter word changes, puzzle moves).
 
 ### Core Template
 ```java
@@ -89,6 +138,8 @@ int[] shortestPath(List<List<Integer>> graph, int start) {
 
 **Problem:** Grid cells are 0 (empty), 1 (fresh orange), 2 (rotten). Every minute, a rotten orange rots all 4-adjacent fresh oranges. Return the minimum minutes until no fresh oranges remain, or -1 if impossible.
 
+**Intuition:** The rot spreads from **all** rotten oranges at once, one ring per minute. That's BFS where every rotten orange starts in the queue together, and each BFS level is one minute. Running a separate BFS from each rotten orange would be wrong (they spread at the same time) and slow. At the end, any fresh orange left was unreachable → `-1`.
+
 **Approach (Multi-Source BFS):**
 - A naive BFS from each rotten orange would be O(R × V). Instead, seed the queue with **all** rotten oranges at once → they all "expand" together, one ring per minute.
 - Each BFS *level* corresponds to one minute. Track level count to get time.
@@ -135,6 +186,8 @@ int orangesRotting(int[][] grid) {
 
 **Problem context:** Shortest path in a graph whose edges all have weight 0 or 1 (e.g., "free" vs "costly" moves, or grid with walls passable at cost 1). Dijkstra works but is O((V+E) log V) — overkill. We can do it in O(V+E).
 
+**Intuition:** BFS works because the queue always holds nodes in order of distance (all `d`s before all `d+1`s). A weight-0 edge leads to a node at the **same** distance `d`, so it belongs at the **front** with the other `d`s. A weight-1 edge leads to distance `d+1`, so it goes at the **back**. With a deque, the order stays sorted without needing a heap.
+
 **Approach:**
 - Use a **deque** instead of a priority queue.
 - A weight-0 edge keeps the cost the same, so push that neighbor to the **front** (process before the current "layer").
@@ -168,6 +221,8 @@ int[] shortestPath01BFS(int[][] graph, int start) {
 ### Variation 3: Word Ladder (LC 127) — BFS on implicit graph
 
 **Problem:** Given `beginWord`, `endWord`, and a dictionary `wordList`. Each step you may change exactly one character; the resulting word must exist in the list. Return the **minimum number of words** in a transformation sequence (length, not steps), or 0 if impossible.
+
+**Intuition:** "Minimum number of transformations" where every step costs the same means **shortest path in an unweighted graph**, which is BFS. The graph is just never written down: each word is a node, and its neighbours are the dictionary words one letter away. Instead of comparing every pair of words (O(N²)), **generate** the neighbours: try all 26 letters in each position and look them up in a set.
 
 **Approach (BFS on implicit graph):**
 - Build the graph **implicitly**: two words are neighbors iff they differ by exactly one character.
@@ -227,6 +282,14 @@ int ladderLength(String beginWord, String endWord, List<String> wordList) {
 
 ## P2: DFS — Depth-First Search
 
+### Intuition — How to Think
+- DFS is like exploring a maze with one rule: go as deep as you can, and back up only at dead ends. It naturally **visits everything reachable** from a start.
+- **Counting components / islands:** scan every node. Each time you find an unvisited one, that's a **new** group. Flood-fill it (mark everything reachable) so it isn't counted again.
+- **Cycle detection depends on direction:**
+  - **Undirected:** seeing a visited neighbour is normal (it's the edge you came in on). It's only a cycle if that neighbour is **not your parent**.
+  - **Directed:** a visited node isn't enough, because it might be from a different, finished branch. It's a cycle only if the node is **still on the current path** (the "gray" state).
+- **Copying a graph:** keep an `old → new` map. It doubles as the visited set and stops infinite loops on cycles.
+
 ### Core Template
 ```java
 void dfs(List<List<Integer>> graph, int node, boolean[] visited) {
@@ -244,6 +307,8 @@ void dfs(List<List<Integer>> graph, int node, boolean[] visited) {
 ### Variation 1: Number of Islands (LC 200)
 
 **Problem:** Given an `m x n` grid of `'1'` (land) and `'0'` (water), count the number of islands. An island is a maximal group of land cells connected 4-directionally.
+
+**Intuition:** Picture flying over the map. Every time you spot land you haven't seen before, you've found a new island. Then **sink the whole island** (flood-fill it to water) so you don't count it again. The number of times you start a flood-fill is the number of islands.
 
 **Approach:**
 - Scan every cell. When we find an unvisited land cell, we've discovered a **new island** → increment count.
@@ -276,6 +341,8 @@ void dfs(char[][] grid, int i, int j) {
 
 **Problem:** Given an undirected graph with `n` nodes and edge list, return `true` if it contains a cycle.
 
+**Intuition:** In an undirected graph, if you go `A → B`, then B will see A as a visited neighbour. That's just the same edge going back, not a cycle. A real cycle means you can reach an already-visited node **by a different route**. So the rule is: a visited neighbour that isn't the node you just came from means there's a cycle.
+
 **Approach (DFS with parent tracking):**
 - In an undirected graph, every edge `u-v` looks like *both* `u→v` and `v→u` in the adjacency list. So when we DFS from `u` to `v`, we'll see `u` again in `v`'s list — that's NOT a cycle, just the same edge.
 - Rule: a cycle exists iff we encounter a visited neighbor that is **not our parent** (the node we came from).
@@ -307,6 +374,8 @@ boolean dfs(List<List<Integer>> graph, int node, int parent, boolean[] visited) 
 ### Variation 3: Cycle Detection — Directed Graph
 
 **Problem:** Given a directed graph, detect if it contains a cycle. Classic case: Course Schedule (LC 207) — can you finish all courses given prerequisites?
+
+**Intuition:** In a directed graph, reaching an already-visited node is often fine. Two different paths can lead into the same finished node without any loop. A cycle means you've come back to a node **you're still in the middle of exploring**, one that's on your current path. So track three states: not started, **in progress** (on the current path), and done. Hitting an in-progress node means there's a cycle.
 
 **Approach (3-color DFS):**
 - Parent-check trick (used in undirected) fails here because direction matters.
@@ -343,6 +412,8 @@ boolean dfsDirected(List<List<Integer>> graph, int node) {
 ### Variation 4: Clone Graph (LC 133)
 
 **Problem:** Given a reference to a node in a connected undirected graph, return a **deep copy** of the graph. Each `Node` has a value and a list of neighbors.
+
+**Intuition:** Walk the graph and create a copy of each node the **first** time you see it. Cycles mean you'll reach nodes again, so keep a map `original → copy`. If a node is already in the map, reuse its copy instead of making a new one (that's what stops infinite recursion). The map is both your visited set and your lookup table.
 
 **Approach (DFS + hash map memoization):**
 - We must clone nodes once and reuse them — otherwise infinite recursion on cycles.
@@ -383,6 +454,13 @@ Node cloneGraph(Node node) {
 ### What Is It?
 > Linear ordering of nodes in a DAG (Directed Acyclic Graph) such that for every edge u→v, u comes before v.
 > Use when: "ordering tasks with dependencies", "course prerequisites".
+
+### Intuition — How to Think
+- Think of getting dressed: socks before shoes, shirt before jacket. Topological order is **any order that never breaks a "must come before" rule**.
+- **Kahn's (BFS) idea:** what can I do **right now**? Anything with no remaining prerequisites (in-degree 0). Do it, cross it off, and that may free up others. Repeat.
+- **If you get stuck before finishing every node,** the leftover tasks are all waiting on each other. That's a **cycle**, so no valid order exists. That's why topo sort doubles as **cycle detection** for directed graphs.
+- **DFS idea:** a node can only finish after everything it leads to has finished. So the order nodes **finish** in, reversed, is a valid order.
+- **Recognition:** "prerequisites", "dependencies", "build order", "derive the order of letters", "can all tasks be completed?"
 
 ### Method 1: Kahn's Algorithm (BFS-based) — FAANG Preferred
 ```java
@@ -433,6 +511,8 @@ void dfsTopoSort(List<List<Integer>> graph, int node) {
 
 **Problem:** `numCourses` courses labeled `0..n-1`. `prerequisites[i] = [a, b]` means you must take `b` before `a`. Return `true` if you can finish all courses.
 
+**Intuition:** You get stuck only if some courses require each other in a loop. So "can I finish?" means "is there no cycle?" Simulate taking courses: take everything with no pending prerequisites, then unlock the courses that depended on them. If you manage to take all `n`, there was no cycle.
+
 **Approach (Kahn's algorithm = cycle check on DAG):**
 - Model as a directed graph: edge `b → a` for each `[a, b]`.
 - The schedule is feasible iff the graph is a DAG (no cycle).
@@ -464,6 +544,8 @@ boolean canFinish(int numCourses, int[][] prerequisites) {
 
 **Problem:** Same setup as LC 207, but instead of true/false, return **any valid course order** (empty array if impossible).
 
+**Intuition:** Same simulation as LC 207. The order in which you "take" the courses **is** the answer. Just record it.
+
 **Approach:**
 - Run Kahn's algorithm and append nodes to a result list as they're processed.
 - If the final result has fewer than `n` nodes → cycle → return empty.
@@ -472,6 +554,8 @@ boolean canFinish(int numCourses, int[][] prerequisites) {
 ### Variation 3: Alien Dictionary (LC 269) — Hard
 
 **Problem:** A list of words from an alien language is given in their dictionary order. Derive the order of letters in the alien alphabet. Return any valid order, or `""` if impossible.
+
+**Intuition:** The sorted word list hides **"letter X comes before letter Y"** rules. Like in an English dictionary, compare two neighbouring words. The **first** position where they differ tells you one rule, and nothing after that position tells you anything. Collect all those rules as directed edges, and the alphabet is a topological order of the letters. A cycle means the rules contradict each other.
 
 **Approach (Build graph from adjacent pairs + topo sort):**
 - Letters = nodes. To find edges, compare every adjacent pair `(words[i], words[i+1])` letter by letter.
@@ -514,6 +598,8 @@ String alienOrder(String[] words) {
 ### Variation 4: Find Eventual Safe States (LC 802)
 
 **Problem:** A directed graph. A node is **safe** if every path starting from it leads to a terminal node (out-degree 0). Return all safe nodes in ascending order. Practically: a node is safe iff it's **not on or reachable to a cycle**.
+
+**Intuition:** A node is unsafe exactly when some path from it can get **trapped in a loop**. So it's directed cycle detection with memory. Once a node is proven safe (all paths end) or unsafe (it leads to a loop), remember that answer. Another way: start from the terminal nodes and work **backwards**. A node is safe once all of its outgoing edges lead to safe nodes, which is Kahn's algorithm on the reversed graph.
 
 **Approach (Reverse topo sort / 3-color DFS):**
 - Method A — 3-color DFS:
@@ -562,6 +648,14 @@ boolean dfsSafe(int[][] g, int u, int[] state) {
 > - `find(x)`: which set does x belong to?
 > - `union(x, y)`: merge the sets of x and y.
 
+### Intuition — How to Think
+- Think of **clubs with a leader**. Every person points to someone in their club, and following the pointers leads to the leader. Two people are in the same club exactly when they have the **same leader**.
+- **Union** = make one leader report to the other, so two clubs become one.
+- **Why not just BFS/DFS?** DSU shines when connections **arrive one by one** and you need to answer "connected yet?" after each one. Rebuilding a BFS every time would be slow.
+- **The cycle trick:** if an edge connects two people who **already share a leader**, they were already connected, so this edge closes a loop.
+- **Path compression + union by rank** keep the chains short, which makes each operation practically O(1).
+- **Recognition:** "group / merge / same set", "connected components" with edges as a list, "redundant edge", equations like `a == b`, Kruskal's MST.
+
 ### Template (with Path Compression + Union by Rank)
 ```java
 class DSU {
@@ -597,6 +691,8 @@ class DSU {
 
 **Problem:** A tree on `n` nodes has exactly one extra edge added, making one cycle. Edges are given in order. Return the **last** edge that, if removed, makes the graph a tree again.
 
+**Intuition:** Add edges one by one, like building the tree. A tree edge always joins two **separate** groups. The first edge you meet whose two ends are **already connected** is the one that creates the loop, so it's the redundant one.
+
 **Approach (DSU — process edges in order):**
 - Iterate edges left to right. For each edge `[u, v]`, try `union(u, v)`.
 - If `u` and `v` are **already in the same set**, this edge closes a cycle → this is the redundant edge. Return it.
@@ -616,6 +712,8 @@ int[] findRedundantConnection(int[][] edges) {
 ### Variation 2: Number of Connected Components (LC 323)
 
 **Problem:** Given `n` nodes labeled `0..n-1` and an undirected edge list, count the number of connected components.
+
+**Intuition:** Start with `n` separate groups, one per node. Every edge that joins two **different** groups merges them, so the count drops by 1. An edge inside an existing group changes nothing. What's left at the end is the number of components.
 
 **Approach (DSU):**
 - Start assuming all `n` nodes are isolated → `components = n`.
@@ -637,6 +735,8 @@ int countComponents(int n, int[][] edges) {
 ### Variation 3: Accounts Merge (LC 721)
 
 **Problem:** Each account is `[name, email1, email2, ...]`. Two accounts belong to the same person if they share **any** email. Merge all accounts of the same person and return them as `[name, sortedEmails...]`.
+
+**Intuition:** "Share **any** email means same person" is transitive: if A shares with B and B shares with C, then A, B and C are all one person. That's exactly connected components. Use emails as the nodes (not names, since two different people can share a name). Union all the emails within each account, and each final group is one person.
 
 **Approach (DSU on emails):**
 - Treat each email as a node. For each account, **union the first email with each other email** in that account. Transitively all emails of one person end up in one set.
@@ -678,6 +778,8 @@ List<List<String>> accountsMerge(List<List<String>> accounts) {
 ### Variation 4: Making a Large Island (LC 827) — Hard
 
 **Problem:** Binary grid of 0s and 1s. You may flip **at most one** 0 to 1. Return the maximum island size achievable (4-connected).
+
+**Intuition:** Trying every flip and recounting islands each time is O((mn)²). Instead, **measure every island once** and give each one an id. Then a flipped 0 just **joins the islands touching it**: new size = 1 + the sizes of its distinct neighbouring islands. Use a set so an island touching the cell on two sides isn't counted twice.
 
 **Approach (DSU / island labeling + boundary scan):**
 - Pass 1: label every island with a unique id (e.g., 2, 3, 4, ...) and record `size[id]`. Use DFS/BFS or DSU.
@@ -735,6 +837,13 @@ int paint(int[][] g, int i, int j, int id) {
 ### When To Use
 > Shortest path in a weighted graph where ALL edge weights are NON-NEGATIVE.
 
+### Intuition — How to Think
+- It's BFS for weighted edges. BFS uses a plain queue because every step costs 1. With different costs, you instead always expand **the closest unfinished node**, which is a **min-heap** keyed by distance.
+- **Why the closest node is final:** costs are never negative, so any other route to it would go through a node that is already farther away, and it can only get longer from there. So when a node comes off the heap, its distance is settled.
+- That's also why **negative edges break it.** A later negative edge could make a "finished" node cheaper.
+- **Lazy deletion:** you can't update a heap entry in place. Push the new, better distance and skip the stale one when it comes out (`if (d > dist[node]) continue`).
+- **Generalizes:** Dijkstra works for any path score that **only gets worse** as the path grows, such as max-of-path (swim in water) or product of probabilities ≤ 1 (use a max-heap).
+
 ### Template
 ```java
 int[] dijkstra(int[][] graph, int src) {  // graph as adjacency list of [neighbor, weight]
@@ -768,6 +877,8 @@ int[] dijkstra(int[][] graph, int src) {  // graph as adjacency list of [neighbo
 
 **Problem:** A network with `n` nodes. `times[i] = [u, v, w]` is a directed edge with travel time `w`. A signal sent from node `k` reaches all reachable nodes; return the time for **all** to receive it, or `-1` if some are unreachable.
 
+**Intuition:** Each node gets the signal at its **shortest** travel time from `k`. Everyone has it once the **slowest** of those arrives. So the answer is the max of the shortest-path distances, which is one Dijkstra plus a max.
+
 **Approach:**
 - We need the max of all shortest distances from `k`.
 - Run Dijkstra from `k`. After it terminates, scan `dist[]`:
@@ -777,6 +888,8 @@ int[] dijkstra(int[][] graph, int src) {  // graph as adjacency list of [neighbo
 ### Variation 2: Cheapest Flights Within K Stops (LC 787) — Modified Dijkstra / Bellman-Ford
 
 **Problem:** Cities are `0..n-1`. `flights[i] = [from, to, price]`. Find the cheapest price from `src` to `dst` using **at most `k` stops** (so at most `k+1` edges). Return `-1` if impossible.
+
+**Intuition:** The stop limit adds a second dimension. The cheapest route to a city may already use too many flights, while a pricier route with fewer flights is the one that still works. So "cheapest so far" alone isn't enough information. **"Cheapest using at most `i` flights"** is: compute it round by round, where round `i` allows one more flight than round `i−1`. That's Bellman-Ford limited to `k+1` rounds. Copy the array each round so a single round can't chain two flights.
 
 **Approach:**
 - Plain Dijkstra fails because a "cheap but long" path might exhaust the stops budget and lock out a "pricier but shorter" path that's actually valid.
@@ -810,6 +923,8 @@ int findCheapestPrice(int n, int[][] flights, int src, int dst, int k) {
 ### Variation 3: Path With Maximum Probability (LC 1514)
 
 **Problem:** Undirected graph; each edge has a **success probability** in `[0,1]`. Find the path from `start` to `end` that maximizes the **product** of edge probabilities.
+
+**Intuition:** Dijkstra needs a path score that only gets worse as the path gets longer. Multiplying by a probability ≤ 1 can only make it smaller, so it qualifies. Flip "min distance" to "max probability" and use a max-heap. The same "closest node is final" argument still holds.
 
 **Approach (Dijkstra with max-heap):**
 - Multiplying probabilities along a path → we want to **maximize**, not minimize. Flip the priority queue ordering: use a **max-heap on probability**.
@@ -847,6 +962,8 @@ double maxProbability(int n, int[][] edges, double[] succ, int start, int end) {
 ### Variation 4: Dijkstra on Grid — Swim in Rising Water (LC 778)
 
 **Problem (LC 778):** `n×n` grid; `grid[i][j]` is the elevation. At time `t`, water level is `t`, and you can move to a 4-adjacent cell only if both its elevation ≤ `t`. Return the **earliest time** you can reach `(n-1, n-1)` from `(0, 0)`.
+
+**Intuition:** A path is only as good as its **highest cell**, since you have to wait for the water to cover it. So the path's cost is the **max** along it, and you want the path with the smallest max. A max can only stay the same or grow as a path extends, so Dijkstra works with `max` instead of `+`. (Another way: binary search on time `t` plus a BFS check, or open cells in order of height with DSU until start and end are connected.)
 
 **Approach (Dijkstra on grid, "minimax path"):**
 - Reframe: the time to reach a cell = **maximum elevation along any path used to get there**. We want the path that **minimizes that maximum** (a "minimax path").
@@ -898,6 +1015,8 @@ int swimInWater(int[][] grid) {
 
 **Problem (canonical):** Single-source shortest paths in a directed graph that **may have negative edges** (e.g., currency arbitrage, time-travel-style problems). Also: detect whether a **negative cycle** is reachable from the source — that would make the shortest path undefined (you can loop forever, reducing cost).
 
+**Intuition:** Dijkstra finalizes nodes early, and that's unsafe with negative edges. Bellman-Ford never finalizes anything. It just keeps **improving every edge, over and over**. After round `i`, every shortest path that uses ≤ `i` edges is correct. A simple shortest path has at most `V−1` edges, so `V−1` rounds are enough. If round `V` **still** improves something, there's a loop that keeps lowering the cost: a negative cycle.
+
 **Approach:**
 - **Relaxation property:** if `dist[u] + w(u,v) < dist[v]`, the path through `u` is shorter — update `dist[v]`.
 - A shortest path uses at most `V-1` edges (otherwise it repeats a vertex and could be shortened). So `V-1` rounds of "relax every edge" are enough to converge.
@@ -936,6 +1055,8 @@ int[] bellmanFord(int n, int[][] edges, int src) {
 
 **Problem (canonical — LC 1334):** Given `n` cities and weighted edges with a distance threshold `d`, find the **city with the fewest reachable neighbors** within distance `d`. Tie → return the one with the largest index.
 
+**Intuition:** Ask, for every pair `(i, j)`: "would going **through `k`** be shorter?" Allow the intermediate nodes one at a time. After allowing nodes `0..k`, `dist[i][j]` is the best path that only uses those nodes in the middle. Once every `k` is allowed, every pair is optimal. That's why `k` must be the **outer** loop: each stage builds on the previous one.
+
 **Approach (Floyd-Warshall):**
 - We want shortest distance between **every** pair `(i, j)` — Dijkstra from every node is `O(V·E log V)`, but for small V the cleaner DP is Floyd-Warshall.
 - DP recurrence: `dist[i][j] = min(dist[i][j], dist[i][k] + dist[k][j])`.
@@ -963,6 +1084,12 @@ void floydWarshall(int[][] dist) {
 ## P8: Minimum Spanning Tree (MST)
 
 **Problem (canonical — LC 1584 "Min Cost to Connect All Points"):** Given `n` points in the plane, the cost to connect two is the Manhattan distance between them. Return the minimum total cost to connect **all** points so that any two are reachable.
+
+**Intuition:**
+- You want everything connected as cheaply as possible, and a loop would always waste money: drop the most expensive edge of the loop and everything stays connected. So the answer is a **tree** (`V−1` edges).
+- **Kruskal:** go through edges from cheapest to most expensive, and take an edge unless it would form a loop. DSU answers "would it form a loop?"
+- **Prim:** grow one tree from any node. Each time, add the **cheapest edge that reaches a new node**. A min-heap holds the candidate edges, so it's very similar to Dijkstra.
+- Both are greedy and both are correct for the same reason: the cheapest edge **crossing between two groups** is always safe to take.
 
 **Approach (MST):**
 - An MST is a subset of edges that connects every vertex with **minimum total weight** and **no cycles** (exactly `V-1` edges).
@@ -1025,6 +1152,11 @@ int prim(int n, List<List<int[]>> graph) {   // graph[u] = {v, weight}
 
 **Problem:** A network has `n` servers and undirected connections. A **critical connection** is one whose removal disconnects the network. Return all critical connections (bridges).
 
+**Intuition:**
+- An edge `u – v` is critical when the part of the graph below `v` has **no other way back up** to `u` or above. If any back-route exists, removing the edge doesn't disconnect anything.
+- So during DFS, number nodes in the order you discover them (`disc`). For each node, compute `low` = the **earliest-discovered node reachable** from its subtree through one back edge.
+- If `low[v] > disc[u]`, then `v`'s subtree can't climb back to `u` or anything above it, so `u – v` is the only bridge holding it on, and that's a critical edge.
+
 **Approach (Tarjan's bridge-finding):**
 - Run DFS, numbering nodes with a discovery time `disc[u]` as they're first visited.
 - Track `low[u]` = the smallest `disc` reachable from `u`'s DFS subtree using **at most one back edge** (an edge to an ancestor).
@@ -1034,7 +1166,7 @@ int prim(int n, List<List<int[]>> graph) {   // graph[u] = {v, weight}
 - Time: O(V + E).
 
 ```java
-// Tarjan's algorithm: an edge (u,v) is a bridge if disc[v] > low[u] after DFS
+// Tarjan's algorithm: an edge (u,v) is a bridge if low[v] > disc[u] after DFS
 // low[u] = min discovery time reachable from subtree of u
 int[] disc, low;
 boolean[] visited;
@@ -1060,6 +1192,8 @@ void dfs(int node, int parent, List<List<Integer>> graph) {
 ### Bipartite Check (LC 785)
 
 **Problem:** Given an undirected graph, return `true` if it is bipartite — i.e., its vertices can be split into two sets such that every edge has one endpoint in each set. Equivalent: graph is **2-colorable**.
+
+**Intuition:** Try to split the nodes into two teams where every edge connects opposite teams. Put the first node on team A. Its neighbours **must** be on team B, their neighbours on team A, and so on. There's no choice involved, so just BFS and assign colours. If you ever find an edge with both ends on the same team, it's impossible (that happens exactly when there's an odd-length cycle).
 
 **Approach (BFS 2-coloring):**
 - A graph is bipartite iff it has **no odd-length cycle**.

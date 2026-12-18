@@ -10,13 +10,57 @@ STACK & QUEUE
 ├── P1: Monotonic Stack      → next greater/smaller, histogram, span
 ├── P2: Stack Simulation     → parentheses, decode, calculator, asteroid
 ├── P3: Monotonic Deque      → sliding window max/min
-├── P4: BFS with Queue       → (see Graphs topic — BFS)
-└── P5: Design Problems      → Min Stack, Max Stack, Queue using Stacks
+├── P4: Design Problems      → Min Stack, Max Stack, Queue using Stacks
+└── BFS with Queue           → (see Graphs topic — BFS)
 ```
 
 ---
 
+## How to Think — Stack Intuition
+
+### The one question that triggers a stack
+> **"Does the current element need to deal with the MOST RECENT unresolved element(s)?"**
+> If yes → stack. LIFO means the latest thing you saw is the first thing you settle.
+
+### Signals in the problem statement
+
+| You read... | Think... |
+|-------------|----------|
+| "next / previous greater or smaller", "nearest", "first to the left/right" | Monotonic stack (P1) |
+| Matching pairs, nesting, "valid", "balanced", brackets, `k[...]` | Stack simulation (P2) |
+| Neighbours "cancel / collide / remove each other" | Stack simulation (P2) |
+| "lexicographically smallest after removing" | Greedy + monotonic stack (P2) |
+| "max / min of every window of size k" | Monotonic deque (P3) |
+| "support getMin / extra query in O(1)" | Auxiliary stack storing state per level (P4) |
+
+### Universal thinking process
+1. **Write the brute force.** Usually: for each `i`, an inner loop scans left/right → O(n²).
+2. **Name what the inner loop is searching for.** (nearest bigger? the matching opener? the window max?)
+3. **Ask: which elements can NEVER be the answer for any future `i`?** Throw them away.
+4. **What survives is ordered and you only touch one end** → that's a stack (or a deque if old items also expire).
+5. **Each element is pushed once and popped once** → O(n) total, even with a `while` inside the `for`.
+
+### Two ways to read a pop
+- **Pop = "resolved"** → when `i` pops `j`, then `i` IS `j`'s answer. Fill the answer at pop time.
+  *(Next Greater, Daily Temperatures, Histogram's right boundary)*
+- **Pop = "useless"** → `j` is popped because `i` dominates it forever. After popping, the **new top** is `i`'s answer.
+  *(Stock Span, Previous Greater, Histogram's left boundary)*
+
+> Most monotonic stack problems use **both** readings in the same loop, so know which one gives you which answer.
+
+---
+
 ## P1: Monotonic Stack
+
+### Intuition — How to Think
+- **Brute force:** for each `i`, scan right until you find something bigger → O(n²).
+- **Flip the view:** scan left to right and keep a "waiting room" of elements that have **not yet found** their next greater.
+- **Key observation:** the waiting room is automatically **decreasing** (bottom → top). If a later element were bigger than an earlier waiting one, it would already have resolved it.
+- So when a new element arrives, it only needs to compare with the **top**. It resolves everyone smaller, from the top down, then joins the room. That's a stack.
+- **Three decisions to make for every problem:**
+  1. **Store what?** → Almost always **indices**, since they give you both the value (`nums[idx]`) and the distance (`i - idx`).
+  2. **Increasing or decreasing?** → Looking for *greater* means the waiting room is decreasing. Looking for *smaller* means it is increasing.
+  3. **Strict or not (`<` vs `<=`)?** → This decides how duplicates behave. Pick it deliberately and don't guess.
 
 ### Core Idea
 > Maintain a stack where elements are always in increasing or decreasing order.
@@ -25,13 +69,16 @@ STACK & QUEUE
 
 ### Rule of Thumb
 ```
-"Next Greater" → Maintain INCREASING stack (pop when current > stack top)
-"Next Smaller" → Maintain DECREASING stack (pop when current < stack top)
+(stack order is read bottom → top)
+"Next Greater" → Maintain DECREASING stack (pop when current > stack top)
+"Next Smaller" → Maintain INCREASING stack (pop when current < stack top)
 ```
 
 ### Variation 1: Next Greater Element (LC 496)
 
 **Problem:** For each element in `nums`, find the **next greater element** to its right. If no such element exists, output -1. (LC 496 actually uses two arrays with `nums1 ⊆ nums2`; this is the canonical single-array version.)
+
+**Intuition:** Every element is waiting for someone taller to show up on its right. When a newcomer arrives, it looks at the waiting line from the back. Everyone shorter than it has found their answer and leaves. Whoever is left in the line at the end never found one → -1.
 
 **Approach (Monotonic decreasing stack of indices):**
 - Iterate left to right, maintaining a stack of indices whose answer is **still unknown**.
@@ -63,6 +110,8 @@ int[] nextGreaterElement(int[] nums) {
 
 **Problem:** Same as LC 496 but the array is **circular** — wrapping past the end is allowed when searching for a greater element.
 
+**Intuition:** "Circular" just means an element near the end might find its answer at the **front** of the array. So walk the array **twice**. On the second lap, the elements still waiting get a chance to see the front. Don't add new waiters on lap two, because everyone is already in line.
+
 **Approach (Two-pass trick on doubled index):**
 - Iterate `i` from `0` to `2n - 1` and use `idx = i % n` to access elements.
 - Only **push** in the first pass (`i < n`); the second pass just resolves indices left in the stack via wrap-around.
@@ -92,6 +141,8 @@ int[] nextGreaterElements(int[] nums) {
 
 **Problem:** Given an array of daily temperatures, return an array where `answer[i]` is the **number of days** you must wait after day `i` to get a warmer temperature. 0 if no such day.
 
+**Intuition:** Translate the story: "first warmer day after today" = **next greater element**. The answer asks for "how many days", which is a distance, so store **indices** on the stack. Once you translate the wording, it's the same code as Variation 1.
+
 **Approach (Monotonic decreasing stack, store distance):**
 - Same as Next Greater Element, but when you pop index `j` because `temps[i] > temps[j]`, record `result[j] = i - j` (the **distance**, not the value).
 - Unpopped indices at the end keep their default 0.
@@ -118,6 +169,8 @@ int[] dailyTemperatures(int[] temps) {
 ### Variation 4: Stock Span Problem
 
 **Problem:** For each day, return the **span** = number of consecutive days (ending at and including today) whose price is ≤ today's price.
+
+**Intuition:** "How far back can I go while prices are ≤ mine?" is the same as "where is the **previous strictly greater** price?" This uses the **pop = useless** reading. If a past price is ≤ today's, today blocks it for every future day, so it can never be anyone's boundary again. Throw it away. After popping, the top is today's boundary.
 
 **Approach (Monotonic decreasing stack of indices):**
 - We want, for each `i`, the index of the **previous greater** price. Span = `i - prevGreaterIndex` (or `i + 1` if none).
@@ -147,6 +200,13 @@ int[] stockSpan(int[] prices) {
 ### Variation 5: Largest Rectangle in Histogram (LC 84) — FAANG Classic
 
 **Problem:** Given non-negative bar heights of width 1, return the area of the largest axis-aligned rectangle contained in the histogram.
+
+**Intuition:**
+- **Brute force:** try every pair `(l, r)`, area = `min(l..r) × width` → O(n²).
+- **Flip the question:** instead of fixing the edges, fix **which bar is the shortest** in the rectangle. If bar `j` is the shortest, stretch left and right as long as the bars are ≥ `h[j]`.
+- It stops at the **previous smaller** and the **next smaller** bar. So the problem becomes two "nearest smaller" problems, which is a monotonic **increasing** stack.
+- One pop gives both answers: the current `i` is the next smaller (pop = resolved), and the new top is the previous smaller (pop = useless).
+- **Sentinel 0 at the end** forces every remaining bar to get resolved.
 
 **Approach (Monotonic increasing stack of indices):**
 - Key insight: the largest rectangle's height equals **some single bar `h[j]`**, and its width spans from the **previous smaller** bar to the **next smaller** bar (both exclusive).
@@ -182,6 +242,9 @@ int largestRectangleArea(int[] heights) {
 
 **Problem:** Given an elevation map (array of non-negative ints), compute how many units of water it can trap after raining.
 
+**Intuition:** Water needs a **left wall, a floor, and a right wall**. While heights keep going down, you're only collecting possible left walls, so push them. When a height goes **up**, you've found a right wall. The popped bar is the floor and the new top is the left wall. Fill that **horizontal layer** (`width × (min(walls) − floor)`) and repeat.
+> The other way to think about it is **vertical**: water at column `i` = `min(maxLeft, maxRight) − h[i]`. That thinking leads to the two-pointer O(1)-space solution. Know both views.
+
 **Approach (Monotonic decreasing stack — fills layer by layer):**
 - Maintain a stack of indices with decreasing heights (potential left walls).
 - When `height[i] > height[stack.top]`, we've found a right wall. Pop the bottom (`bottom`), and if stack still has a left wall:
@@ -216,6 +279,12 @@ int trap(int[] height) {
 ### Variation 7: Sum of Subarray Minimums (LC 907)
 
 **Problem:** Given an array `arr`, return the sum of `min(b)` over **every contiguous subarray** `b`. Return mod 1e9+7.
+
+**Intuition:**
+- "Sum over **all subarrays**" is a cue to stop enumerating subarrays and switch to **contribution technique**: ask "how much does each element contribute?"
+- `arr[i]` is the min of a subarray as long as that subarray doesn't cross a smaller element. So its range is bounded by the **previous smaller** and the **next smaller**. That's the same boundaries as Histogram.
+- Number of subarrays = (choices for the left end) × (choices for the right end) = `left[i] × right[i]`.
+- **Duplicates trap:** with `[2, 2]`, both 2's would claim the subarray `[2,2]`. Fix: strict `<` on one side, `<=` on the other, so exactly one of them owns it.
 
 **Approach (Contribution counting via monotonic stacks):**
 - Instead of enumerating O(n²) subarrays, count for each element `arr[i]` how many subarrays have `arr[i]` as the **min**, then sum `arr[i] * count`.
@@ -275,9 +344,20 @@ int sumSubarrayMins(int[] arr) {
 
 ## P2: Stack Simulation
 
+### Intuition — How to Think
+- **Trigger:** something opens or starts, and must be closed or finished **in reverse order**. That covers nesting, matching, undo, and "the latest one reacts first".
+- **Ask two questions:**
+  1. **What is "pending"?** (an unmatched `(`, a right-moving asteroid, a partial number/string before `[`)
+  2. **What event resolves the pending item on top?** (a `)`, a left-moving asteroid, a `]`)
+- Then the code writes itself: **push pending, and when a resolving event comes, pop and combine**.
+- If the stack only ever holds **one kind of thing**, you often don't need the stack at all. A counter works (see LC 921).
+- If you're popping because "the top is worse than what just arrived", it's really a **monotonic stack with a greedy rule** (Remove Duplicate Letters, Remove K Digits).
+
 ### Variation 1: Valid Parentheses Variants
 
 **Problem (LC 20):** Given a string containing only `()[]{}`, determine if every opening bracket is properly closed by a matching bracket in the correct order.
+
+**Intuition:** The bracket opened **last** must be closed **first**. That's LIFO. So push every opener, and every closer must match the top.
 
 **Approach (Stack of expected closers / openers):**
 - Push every opening bracket onto a stack.
@@ -287,6 +367,8 @@ int sumSubarrayMins(int[] arr) {
 - Time O(n), Space O(n).
 
 **Problem (LC 921 — Minimum Add to Make Valid):** Return the minimum number of brackets you must insert anywhere in the string to make it valid.
+
+**Intuition:** There's only one bracket type, so the stack would only ever contain `(`. You don't need its contents, only its **size**. Replace the stack with a counter. Any `)` that arrives when the counter is 0 can never be matched, so count it separately.
 
 **Approach (Two counters — no stack needed):**
 - `open` = unmatched `(` so far; `close` = unmatched `)` so far.
@@ -333,6 +415,8 @@ int minAddToMakeValid(String s) {
 
 **Problem:** Each asteroid moves right (positive) or left (negative) at the same speed. When two collide, the smaller explodes; equal-size both explode; same direction never collide. Return the state after all collisions.
 
+**Intuition:** First work out **when** a collision is possible. Only a right-mover (`+`) on the left meets a left-mover (`−`) on the right. A new `−` asteroid crashes into the **most recent** survivor first, which is the stack top. It keeps fighting down the stack until it dies or no `+` is left in front of it. Pending = right-movers. Resolving event = an incoming left-mover.
+
 **Approach (Stack simulation):**
 - The only collisions happen when a **negative** (moving left) asteroid meets the top of the stack which is **positive** (moving right).
 - For each incoming asteroid `a`:
@@ -366,6 +450,13 @@ int[] asteroidCollision(int[] asteroids) {
 > Remove duplicates so result is lexicographically smallest.
 
 **Problem:** Given a string `s`, remove duplicate letters so that every letter appears exactly once and the resulting string is **lexicographically smallest** among all such results, preserving relative order.
+
+**Intuition:**
+- "Lexicographically smallest" is a **greedy** cue: you want small letters as early as possible.
+- You're building the answer left to right. When a smaller letter arrives, ask: "Can I kick out the bigger letter just before it?"
+- You can only kick it out **if that letter appears again later** (`freq > 0`). Otherwise you'd lose it forever.
+- Kicking only happens at the **end** of what you've built, so it's a stack. The result is a monotonic stack with a "can I afford to remove this?" check.
+- Same skeleton as **Remove K Digits (LC 402)**. There the check is "do I still have removals left (`k > 0`)?"
 
 **Approach (Greedy with monotonic stack + frequency / in-stack flags):**
 - Precompute `freq[c]` for each character.
@@ -416,6 +507,15 @@ String removeDuplicateLetters(String s) {
 
 ## P3: Monotonic Deque — Sliding Window Maximum
 
+### Intuition — How to Think
+- **Brute force:** for each window, scan `k` elements for the max → O(nk).
+- **Key observation:** if a **newer** element is ≥ an **older** one, the older one can **never** be the max again. The newer one beats it and also stays in the window longer. So throw the older one away.
+- What survives is a list of "candidates" in **decreasing** order, with the front being the current max.
+- **Why a deque and not a stack?** Elements leave from **two** ends:
+  - **Back** → beaten by a newcomer (same as a monotonic stack).
+  - **Front** → **expired**, i.e. fell out of the window because of age.
+- Rule: **monotonic stack + an expiry condition = monotonic deque.**
+
 ### Core Idea
 > Use a deque (double-ended queue) to maintain the maximum of the current window.
 > Front = max, back = candidates. Remove from front when out of window, from back when smaller than incoming.
@@ -423,6 +523,8 @@ String removeDuplicateLetters(String s) {
 ### Variation 1: Sliding Window Maximum (LC 239)
 
 **Problem:** Given an array `nums` and a window size `k`, return an array where each element is the maximum of the corresponding sliding window of size `k`.
+
+**Intuition:** Picture a queue of people where only someone taller than everyone behind them matters. When a tall person joins, everyone shorter in front of them gives up and leaves from the back. The front person is the tallest, and they leave once their time in the window is up.
 
 **Approach (Monotonic decreasing deque of indices):**
 - Maintain a deque of indices such that the corresponding values are **strictly decreasing** front-to-back. Front is always the max of the current window.
@@ -462,6 +564,8 @@ int[] maxSlidingWindow(int[] nums, int k) {
 
 **Problem:** Starting at index 0, at each step you can jump up to `k` indices forward. The score of a path is the sum of `nums` at visited indices. Return the **maximum** score to reach the last index.
 
+**Intuition:** Don't start with the deque. **Start with the DP**: `dp[i] = nums[i] + max(last k dp values)`. That's correct but O(nk). Then notice that "max of the last k values" **is** Sliding Window Maximum. Use the deque over the `dp` array. Lesson: a deque is often an **optimization layer** you add on top of a DP recurrence.
+
 **Approach (DP with sliding-window max via deque):**
 - Let `dp[i]` = max score to reach index `i`. Recurrence: `dp[i] = nums[i] + max(dp[i-k], ..., dp[i-1])`.
 - Naively this is O(nk). Optimize the "max over last k" using a monotonic decreasing deque, exactly like LC 239 — but on `dp` values.
@@ -495,9 +599,16 @@ int maxResult(int[] nums, int k) {
 
 ## P4: Design Problems
 
+### Intuition — How to Think
+- A stack only shows you the **top**. To answer an extra query (min, max, frequency) in O(1), **compute the answer at push time and store it alongside the element**.
+- This works because a stack pops in reverse order. Popping is like **going back in time**, and the snapshot stored at the level below was correct at that moment.
+- For "build X using Y" problems: write down what order Y gives you, then work out how many reversals or rotations make it match X.
+
 ### Min Stack (LC 155)
 
 **Problem:** Design a stack with `push`, `pop`, `top`, and `getMin` — **all in O(1)** time.
+
+**Intuition:** The tempting answer is "keep one `min` variable". But what happens when you pop the min? You'd need the **previous** min, and you can't recover it. So save a **snapshot of the min at every level**. When you pop, the level below already knows its own min.
 
 **Approach (Auxiliary "min so far" stack):**
 - Use a second stack `minStack` that stores the **min of all values up to that depth**.
@@ -529,6 +640,8 @@ class MinStack {
 ### Queue using Two Stacks (LC 232)
 
 **Problem:** Implement FIFO queue (`push`, `pop`, `peek`, `empty`) using only two LIFO stacks. Operations should be **amortized O(1)**.
+
+**Intuition:** Pouring one stack into another **reverses** the order. Reverse twice and you're back to the original order, which is FIFO. The key rule is to **only pour when `out` is empty**. If you pour into a non-empty `out`, newer elements land on top of older ones and the order breaks.
 
 **Approach (Push-stack + Pop-stack):**
 - `inStack` accepts all pushes. `outStack` serves pops/peeks.
@@ -565,6 +678,8 @@ class MyQueue {
 ### Stack using Two Queues (LC 225)
 
 **Problem:** Implement LIFO stack (`push`, `pop`, `top`, `empty`) using only FIFO queues.
+
+**Intuition:** A queue keeps the original order, and pouring one queue into another doesn't reverse anything. So the only way to get the newest element to the front is to **rotate after every push**. Put the new element in first, then move all the old ones behind it.
 
 **Approach (Push is heavy — single-queue rotation):**
 - On `push(x)`: offer `x` to `q2`, drain all of `q1` into `q2`, swap `q1`/`q2`. Now `q1.front` = latest pushed = "top of stack".

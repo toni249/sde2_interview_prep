@@ -11,8 +11,34 @@ HEAPS
 ├── P2: Kth Largest/Smallest   → stream of numbers, in array
 ├── P3: Merge K Sorted         → k sorted lists/arrays
 ├── P4: Two Heaps              → median of stream, sliding window median
-└── P5: Modified Dijkstra      → graph shortest paths (see Graphs)
+├── P5: Task Scheduling        → task scheduler, reorganize string (greedy by frequency)
+└── Modified Dijkstra          → graph shortest paths (see Graphs topic)
 ```
+
+---
+
+## How to Think — Heap Intuition
+
+### What a heap is good at (and what it isn't)
+- A heap answers **one question fast: "what is the current smallest (or largest)?"** Peek is O(1), and add/remove is O(log n).
+- It does **not** keep everything sorted, and it can't search or remove an arbitrary element quickly. If you need those, use a `TreeMap`/`TreeSet`.
+- **Use a heap when the set keeps changing** (things added and removed over time) **and you repeatedly need the min/max.** If the data is fixed, just sort it once.
+
+### Signals in the problem statement
+
+| You read... | Think... |
+|-------------|----------|
+| "k largest / smallest / closest / most frequent" | Heap of size **k**, of the **opposite** type (P1) |
+| "k-th largest", "k-th in a stream" | Heap of size k, where the root is the answer (P1/P2) |
+| "merge k sorted ...", "smallest range across k lists" | Min-heap holding **one frontier element per list** (P3) |
+| "median", "middle of a stream" | **Two heaps**: lower half (max) + upper half (min) (P4) |
+| "schedule", "cooldown", "no two adjacent same" | Max-heap by frequency, so you always place the most urgent first (P5) |
+| "cheapest / shortest with weights" | Dijkstra (see Graphs) |
+
+### The "opposite heap" rule for top-k
+- Want the **k largest**? Keep a **min**-heap of size k. The root is the **weakest** of your top k, so it's the one to kick out when something better arrives.
+- Want the **k smallest / closest**? Keep a **max**-heap of size k, for the same reason.
+- This gives O(n log k) instead of O(n log n), which matters when k is much smaller than n or the data is a stream.
 
 ---
 
@@ -38,9 +64,17 @@ pq.peek();     // view min/max without removing
 
 ## P1: Top K Elements
 
+### Intuition — How to Think
+- **Brute force:** sort everything → O(n log n). But you only need the top k. Why sort the other n − k?
+- Keep a **"VIP list" of size k**. For each new element, compare it with the **weakest VIP**. If it's better, the weakest leaves and the new one joins. A heap gives you the weakest VIP instantly, so make it a min-heap for "largest" and a max-heap for "smallest".
+- **What to rank by** is the only thing that changes between problems: the value, the frequency (count with a map first), the distance to a point, or `|x − target|` with a tie-break.
+- **Even faster for a fixed array:** QuickSelect partitions around a pivot and only recurses into the side that contains the k-th position → O(n) on average.
+
 ### Variation 1: Kth Largest Element in Array (LC 215)
 
 **Problem:** Given an unsorted integer array `nums` and integer `k`, return the **kth largest** element (in sorted order, not the kth distinct element).
+
+**Intuition:** Keep the k biggest numbers you've seen in a min-heap. Whenever it grows past k, drop the smallest. After all numbers are processed, the heap holds the top k, and its smallest member, the root, is the k-th largest.
 
 **Approach (Min-Heap of size k):**
 - Greedy invariant: at any time, keep the **k largest values seen so far** in a **min-heap** of fixed size k. The root of that heap is automatically the kth largest.
@@ -74,6 +108,8 @@ If we keep a min-heap of size k:
 
 **Problem:** Given an integer array `nums` and integer `k`, return the **k most frequent** elements in any order.
 
+**Intuition:** Two steps. First turn the array into `(value, count)` pairs with a hashmap. Now it's just "top k by count", the same min-heap-of-size-k trick ranked by frequency. (Faster trick: a count can't exceed n, so put values into buckets by count and read from the highest bucket down → O(n).)
+
 **Approach (HashMap + Min-Heap of size k):**
 - Two phases: (1) count frequencies in a `HashMap` — O(n). (2) Keep a min-heap of size k **ordered by frequency** so the root is the smallest of the "current top k" — easy to evict.
 - Greedy choice: each step, if a new element has higher frequency than the heap's min, the old min is no longer in the top k → evict it.
@@ -99,6 +135,8 @@ List<Integer> topKFrequent(int[] nums, int k) {
 
 **Problem:** Given an array of 2D points and integer `k`, return the `k` points closest to the origin (Euclidean distance, any order).
 
+**Intuition:** It's "k smallest", ranked by distance. So keep a **max**-heap of size k, where the root is the farthest of your current k. Any closer point replaces it. Compare squared distances, since the square root doesn't change the order.
+
 **Approach (Max-Heap of size k):**
 - Mirror image of "k largest": for **k closest**, we keep a **max-heap** of size k ordered by squared distance. Root = current farthest of the closest k — easiest to evict.
 - Skip `sqrt` — squared distance preserves ordering and avoids floating-point.
@@ -120,6 +158,8 @@ int[][] kClosest(int[][] points, int k) {
 ### Variation 4: Find K Closest Elements (LC 658)
 
 **Problem:** Given a sorted integer array `arr`, integers `k` and `x`, return the **k closest integers to `x`** in the array, sorted ascending. Tie-break: prefer the smaller value.
+
+**Intuition:** With a heap, it's "k smallest by `|a − x|`" with a tie-break, so a max-heap of size k. But the array is **sorted**, and the answer is always a **contiguous window** of k elements around `x`. That's a better way to think about it: shrink a window from both ends, dropping whichever end is farther from `x`, or binary search for where the window starts.
 
 **Approach (Max-Heap by distance, with tie-break):**
 - Custom comparator: order by `|a-x|` descending, then by value descending. Root = the worst candidate among the current best k — easy to evict.
@@ -148,6 +188,8 @@ List<Integer> findClosestElements(int[] arr, int k, int x) {
 
 **Problem:** Design `KthLargest(k, initialNums)` and `add(val)` that returns the **kth largest** element after each addition (across all elements seen so far, including duplicates).
 
+**Intuition:** It's a stream, so you can't sort and finish. You need an answer after **every** add. Keep the top-k min-heap alive between calls. Each new number either enters the top k (pushing out the weakest) or doesn't, and the root is always the current k-th largest.
+
 **Approach (Min-heap of size k, persistent):**
 - Same idea as LC 215 but the heap **persists across add() calls**. The root is always the current kth largest.
 - On `add`: offer the new value; if heap grows past k, poll the smallest. The new root is the answer.
@@ -170,6 +212,9 @@ class KthLargest {
 ```
 
 ### QuickSelect — O(n) Average Kth Largest
+
+**Intuition:** Quicksort places one pivot in its **final sorted position** and then sorts both sides. If you only want the element at position `target`, you only need **one** side: the one that contains `target`. Each step throws away part of the array, so on average the work is n + n/2 + n/4 + … ≈ 2n.
+
 ```java
 int findKthLargest(int[] nums, int k) {
     int target = nums.length - k;   // kth largest = target-th smallest (0-indexed)
@@ -207,6 +252,8 @@ int quickSelect(int[] nums, int left, int right, int target) {
 
 **Problem:** Given an `n x n` matrix where each row and each column is sorted ascending, return the **kth smallest** element (in sorted order across the whole matrix).
 
+**Intuition:** Treat each row as a sorted list. Then it's "merge n sorted lists" and you stop after k pops. The next smallest overall is always at the front of some row, so keep each row's current front in a min-heap. Pop the smallest and push the next element from the same row.
+
 **Approach (Min-Heap, multi-source frontier):**
 - The smallest unvisited element is always at the "frontier" — for each row, the leftmost unprocessed cell. Seed a min-heap with the first column.
 - Each poll yields the global minimum; push that cell's right neighbor (same row, next column) — preserves the invariant that the heap contains the row-frontier.
@@ -238,9 +285,17 @@ int kthSmallest(int[][] matrix, int k) {
 
 ## P3: Merge K Sorted
 
+### Intuition — How to Think
+- In k sorted sources, the next smallest overall item must be **at the front of one of them**. Nothing deeper can be smaller than its own list's front.
+- So you only ever compare the **k fronts**. Keep them in a min-heap: pop the smallest, then push the **next item from that same source**. The heap size stays at k.
+- Every item goes through the heap once → O(N log k) instead of O(N log N) for "dump everything and sort".
+- Store `(value, whichList, indexInList)` in the heap so you know where the next item comes from.
+
 ### Merge K Sorted Lists (LC 23)
 
 **Problem:** Given an array of `k` sorted linked lists, merge them into one sorted linked list and return its head.
+
+**Intuition:** Picture k queues of people sorted by height. The shortest person overall is at the front of some queue. Take them, and the next person in that queue steps up. A min-heap over the k fronts tells you which queue to take from each time.
 
 **Approach (Min-Heap of k frontiers):**
 - At any moment the global minimum of all remaining nodes is the head of one of the lists — so seed a min-heap with each list's head.
@@ -277,6 +332,8 @@ for (int i = 0; i < k; i++) {
 ### Smallest Range Covering Elements from K Lists (LC 632)
 
 **Problem:** Given `k` sorted integer lists, find the **smallest range `[a, b]`** that includes at least one number from each list. Tie-break: smaller `a` wins.
+
+**Intuition:** Pick one number from each list. The range covering them is `[smallest picked, largest picked]`. To make it smaller, the only useful move is to **raise the minimum**: advance the list that supplied the smallest pick. Moving any other list can only raise the max. So repeatedly pop the min (heap), advance that list, update the running max, and record the best range. Stop when any list runs out.
 
 **Approach (Min-Heap + running max):**
 - Maintain a sliding "selection" of exactly one element per list (a "frontier"). The range = `[heap.min, runningMax]`.
@@ -323,9 +380,18 @@ int[] smallestRange(List<List<Integer>> nums) {
 
 ## P4: Two Heaps — Median
 
+### Intuition — How to Think
+- The median only depends on the **one or two middle values**. You never need the full sorted order.
+- So split the numbers into a **lower half** and an **upper half**. The median sits right at the border: the largest of the lower half and/or the smallest of the upper half.
+- "Largest of the lower half" is a max-heap root, and "smallest of the upper half" is a min-heap root. Both are O(1) to read.
+- **Keep two rules true after every insert:** (1) everything in lower ≤ everything in upper, and (2) the sizes differ by at most 1.
+- **Sliding window version:** elements also leave the window, and heaps can't remove arbitrary elements. Use lazy deletion (mark it, and remove it when it reaches the top) or a `TreeMap`.
+
 ### Median of Data Stream (LC 295) — FAANG Classic
 
 **Problem:** Design a data structure that supports two ops on a stream of integers: `addNum(x)` adds a number, `findMedian()` returns the current median (mean of two middles if even count).
+
+**Intuition:** Keeping a fully sorted list makes each insert O(n). But you only ever look at the middle. Picture the numbers as two piles split at the middle: the small pile only needs to show its **top** (max-heap), and the big pile only needs to show its **bottom** (min-heap). New numbers pass through the small pile to the big pile, which keeps the order correct, and then you rebalance the sizes. The median is read from the one or two tops.
 
 **Approach (Two Heaps — max-heap of lower half + min-heap of upper half):**
 - Key insight: median only requires knowing the **middle one or two values**, not the full sorted order. Split the stream into halves at the median:
@@ -363,6 +429,8 @@ class MedianFinder {
 ### Sliding Window Median (LC 480)
 
 **Problem:** Given an array `nums` and window size `k`, return the median of each k-sized sliding window as it moves left to right.
+
+**Intuition:** Use the same two-halves idea as LC 295, but now every slide also **removes** the element that leaves the window. That element could be anywhere inside a heap, not at the top. So you need a structure that can remove any value (`TreeMap` with counts), or you **delay** the removal: remember it, and throw it away when it eventually reaches a heap's top.
 
 **Approach (Two TreeMaps OR two heaps with lazy deletion):**
 - Same two-half invariant as LC 295, but each window slide both **adds** and **removes** an arbitrary element — heaps don't support O(log n) arbitrary removal directly.
@@ -422,9 +490,17 @@ class SlidingWindowMedian {
 
 ## P5: Task Scheduling with Heaps
 
+### Intuition — How to Think
+- **The most frequent item is the bottleneck.** It needs the most spacing, so if you delay it, you get stuck with nothing else to place between its copies at the end.
+- **Greedy rule:** at each step, place the **most frequent item that's allowed right now**. A max-heap by remaining count gives you that item.
+- Items that just ran wait on a cooldown, so hold them aside and push them back once they're allowed again.
+- Often you can skip the simulation and **count directly** from the max frequency (Task Scheduler formula). For "no two adjacent equal", it's impossible exactly when `maxFreq > (n + 1) / 2`.
+
 ### Task Scheduler (LC 621)
 
 **Problem:** Given an array of CPU task labels (chars A–Z) and an integer `n`, the same task must be spaced **at least n units** apart. Return the **minimum total time** (including idle slots) to finish all tasks.
+
+**Intuition:** Lay out the most frequent task first: `A _ _ A _ _ A`. That creates `maxFreq − 1` gaps of size `n` that must exist no matter what. Other tasks fill those gaps, and any gap they can't fill is idle time. Tasks tied for the max frequency each add one slot at the end. If there are so many tasks that every gap gets filled, there's no idle time and the answer is just the number of tasks.
 
 **Approach (Greedy formula based on max frequency):**
 - The bottleneck is the **most frequent** task: if it appears `maxFreq` times, you must lay out `maxFreq - 1` "cycles" of `n + 1` slots (for cooldown) plus one final placement.
@@ -451,6 +527,8 @@ int leastInterval(char[] tasks, int n) {
 ### Reorganize String (LC 767)
 
 **Problem:** Given a string `s`, rearrange its characters so that **no two adjacent characters are the same**. Return any valid rearrangement, or `""` if impossible.
+
+**Intuition:** The most common letter is the hardest to spread out, so place it as early and as often as possible. But it can't go twice in a row. So each round, take the **two** most frequent letters, place both (they're different, so they're safe side by side), decrease their counts, and put them back. If one letter is left over with more than one copy, it's impossible.
 
 **Approach (Max-Heap by frequency, alternate placement):**
 - Greedy: at each step, the safest character to place next is the **currently most frequent** one — but we can't place the *same* char twice in a row. So pull the **top two** from the max-heap, place both, decrement their counts, push back if > 0.

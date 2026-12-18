@@ -17,7 +17,42 @@ STRINGS
 
 ---
 
+## How to Think — String Intuition
+
+### A string is just a char array with a small alphabet
+Most string problems are array patterns in disguise. The one extra superpower is that the **alphabet is tiny** (26 or 128 characters). So:
+- A frequency map can be a plain `int[26]` → O(1) space, and comparing two of them costs O(26).
+- "Same characters, any order" (anagram, permutation) → compare **frequency arrays**, never the order.
+
+### Match the wording to a pattern
+
+| You read... | Think... |
+|-------------|----------|
+| "palindrome", "reverse", "compare from both ends" | Two pointers (P1) |
+| "longest / shortest **substring** with ..." | Sliding window (P2) |
+| "anagram", "permutation", "same characters" | Frequency array (P3), plus a fixed window if it's "inside another string" |
+| Nested structure: brackets, `k[...]`, expressions | Stack (P4) |
+| "find pattern in text", "repeated", "prefix that is also a suffix" | KMP / string matching (P5) |
+| "many words share prefixes", "autocomplete" | Trie (P6) |
+| "minimum edits / ways to match / subsequence of two strings" | DP (see DP topic) |
+
+### Substring vs subsequence (don't mix them up)
+- **Substring** = contiguous → sliding window, two pointers, expand around center.
+- **Subsequence** = can skip characters → greedy two pointers (is `s` a subsequence of `t`?) or DP (LCS, edit distance).
+
+### Java habits that matter
+- Strings are **immutable** → build results with `StringBuilder`, otherwise `+=` in a loop is O(n²).
+- `s.charAt(i) - 'a'` maps a letter to `0..25` for array indexing.
+
+---
+
 ## P1: Two Pointers on Strings
+
+### Intuition — How to Think
+- A palindrome is a **mirror**: character `i` from the left must equal character `i` from the right. So compare from **both ends inward**. One mismatch means it's not a palindrome.
+- **Ask: "Do I need to look at both ends together?"** → converging pointers. **"Am I rebuilding the string in place?"** → read/write pointers.
+- To **find** palindromes rather than check them, flip it around: start from the **center** and expand outward. Every palindrome has a center.
+- "In place with O(1) space" usually means **reverse tricks**: reverse the whole thing, then reverse each piece.
 
 ### Core Idea
 Same as arrays — use two indices moving toward each other or same direction.
@@ -25,6 +60,8 @@ Same as arrays — use two indices moving toward each other or same direction.
 ### Variation 1: Palindrome Check (LC 125)
 
 **Problem:** Given a string `s`, return `true` if it reads the same forward and backward after considering only alphanumeric characters and ignoring case.
+
+**Intuition:** Compare the mirror pairs (first with last, second with second-to-last) and move inward. Junk characters don't count, so **skip them** instead of building a cleaned copy of the string.
 
 **Approach (Two pointers, in-place):**
 - Place pointers `l = 0`, `r = n-1` and walk them toward each other.
@@ -51,6 +88,8 @@ boolean isPalindrome(String s) {
 ### Variation 2: Palindrome with One Deletion Allowed (LC 680)
 
 **Problem:** Given a string `s`, return `true` if it can become a palindrome by deleting **at most one** character.
+
+**Intuition:** Everything before the first mismatch already matches, so it's irrelevant. At the mismatch, **one of the two characters has to go**, but you don't know which. Try both: skip the left one or skip the right one, and check whether the rest is a plain palindrome. Only two options, so no full recursion is needed.
 
 **Approach (Two pointers + greedy branch):**
 - Walk pointers `l`, `r` inward; while characters match, keep going.
@@ -81,6 +120,8 @@ boolean isPalin(String s, int l, int r) {
 ### Variation 3: Reverse Words in String (LC 151)
 
 **Problem:** Given a string `s`, reverse the order of **words** (space-separated tokens). Trim leading/trailing spaces and collapse multiple inner spaces to a single space.
+
+**Intuition:** The easy way is to split into words and join them backwards. For the in-place follow-up, use the **double-reverse trick**. Reversing the whole string puts the words in the right order, but each word is now spelled backwards. Reverse each word again to fix the spelling.
 
 **Approach (Split + reverse join):**
 - `trim()` removes outer whitespace; `split("\\s+")` collapses any internal run of whitespace and tokenizes.
@@ -116,6 +157,11 @@ String reverseWords(String s) {
 
 **Problem:** Given a string `s`, return the **longest substring** that is a palindrome.
 
+**Intuition:**
+- **Brute force:** check every substring → O(n²) substrings × O(n) check = O(n³).
+- **Flip it:** instead of checking substrings, **grow** palindromes. Pick a center and expand while both sides match. When expansion stops, that's the longest palindrome at that center.
+- There are only `2n − 1` centers: each character (odd length) and each gap between characters (even length, like `"abba"`). So it's O(n) centers × O(n) expansion = O(n²) with O(1) space.
+
 **Approach (Expand around center):**
 - Every palindrome has a center. There are `2n - 1` possible centers: `n` single-character centers (odd length) and `n - 1` between-character centers (even length).
 - For each center, expand two pointers outward while characters match; the final span length is the longest palindrome centered there.
@@ -150,9 +196,22 @@ int expand(String s, int l, int r) {
 
 ## P2: Sliding Window on Strings
 
+### Intuition — How to Think
+- **Trigger:** "longest / shortest / count **substrings** where some condition holds".
+- **Define "valid" first**, as something you can check in O(1) using counters. For example:
+  - no duplicates → "count of `c` ≤ 1"
+  - covers `t` → `have == need`
+  - at most `k` replacements → `windowLen − maxFreq ≤ k`
+- **Then decide the window type:**
+  - Length is given (anagram of `p`, permutation of `s1`) → **fixed window** of size `|p|`.
+  - Length is what you're optimizing → **variable window**: expand right, and shrink left while invalid.
+- **Avoid re-comparing all 26 counts each step:** keep a single counter (`matches`, `have`) and update it only when one character's count crosses its target.
+
 ### Variation 1: Longest Substring Without Repeating Characters (LC 3)
 
 **Problem:** Given a string `s`, return the length of the **longest substring** that contains no repeated characters.
+
+**Intuition:** Grow the window to the right. When a character repeats, the window is broken, and any bigger window that still contains both copies is broken too. So the left edge must move **past the old copy**. If you remember where each character was last seen, you can **jump** left there in one step instead of shrinking one character at a time.
 
 **Approach (Variable-size sliding window + last-seen map):**
 - Maintain a window `[left, right]` that always contains unique characters.
@@ -182,6 +241,8 @@ int lengthOfLongestSubstring(String s) {
 ### Variation 2: Minimum Window Substring (LC 76) — Classic Hard
 
 **Problem:** Given strings `s` and `t`, return the **smallest** substring of `s` that contains every character of `t` (with at least the required multiplicities). Return `""` if no such window exists.
+
+**Intuition:** This is a **shortest** window, so the order is: expand until valid, then shrink as much as possible while it stays valid, recording every valid size along the way. The trick is how to check "valid" in O(1). Treat `need[c]` as a **debt**. Each useful character pays off one unit and bumps `have`. When `have == t.length()`, every debt is paid. Shrinking gives a character back, and if that creates a debt again, the window is invalid.
 
 **Approach (Variable-size sliding window with `have`/`need` counter):**
 - Build a `need[]` frequency array from `t`. We want the window's frequencies to "cover" `need[]`.
@@ -222,6 +283,8 @@ String minWindow(String s, String t) {
 
 **Problem:** Given strings `s1` and `s2`, return `true` if `s2` contains a **permutation** of `s1` as a contiguous substring.
 
+**Intuition:** "Permutation" is a hint that **order doesn't matter, only counts do**. A permutation of `s1` has exactly `|s1|` characters, so the window size is **fixed**. Slide a window of that size over `s2` and check whether its letter counts equal `s1`'s. Each slide changes just two counts: one character in, one character out.
+
 **Approach (Fixed-size sliding window over 26-letter frequency):**
 - "Permutation of `s1`" = any anagram = same character multiset. So we want a window of size `k = s1.length()` whose multiset equals `s1`'s.
 - Initialize `freq[26]` with `s1`'s counts. As we slide the window over `s2`, **subtract** entering chars and **add back** leaving chars; the window contains a permutation when all 26 counts are zero.
@@ -256,6 +319,8 @@ boolean checkInclusion(String s1, String s2) {
 
 **Problem:** Given strings `s` and `p`, return **all starting indices** in `s` where a substring is an anagram of `p`.
 
+**Intuition:** This is exactly LC 567. Instead of stopping at the first matching window, record every window start that matches.
+
 **Approach (Fixed-size sliding window — same engine as LC 567):**
 - Identical sliding-window logic to "Permutation in String"; instead of returning early on the first match, record `left` (or `right - k + 1`) into the result list every time the window equals `p`'s multiset.
 - Use the `matches == 26` shortcut to detect anagram windows in O(1) per step.
@@ -276,6 +341,11 @@ boolean checkInclusion(String s1, String s2) {
 ### Longest Repeating Character Replacement (LC 424) — FAANG Favorite
 
 **Problem:** Given a string `s` (uppercase letters) and integer `k`, you may replace at most `k` characters with any letter. Return the length of the **longest substring** of identical characters achievable.
+
+**Intuition:**
+- Look at one window: the cheapest way to make it all one letter is to **keep the most common letter and replace the rest**. Cost = `windowLen − maxFreq`.
+- So "valid" means `windowLen − maxFreq ≤ k`. Now it's a standard longest-window problem.
+- **Why `maxFreq` never has to decrease:** you only care about windows **longer** than your best so far. A longer valid window needs a **bigger** `maxFreq` than you've ever seen. So an outdated (too high) `maxFreq` can never make you accept a wrong answer. It just stops the window from shrinking below the best length.
 
 **Approach (Sliding window + max-frequency invariant):**
 - For any window, the minimum replacements needed = `windowSize - maxFreq` (keep the most-frequent letter, replace the rest).
@@ -307,9 +377,19 @@ int characterReplacement(String s, int k) {
 
 ## P3: Hashing / Frequency Map
 
+### Intuition — How to Think
+- **Two strings are "the same up to rearrangement" exactly when their character counts match.** So whenever order doesn't matter, throw the order away and compare counts.
+- **Comparing two strings** → one `int[26]`: add for one string, subtract for the other, and check that everything ends at zero.
+- **Grouping many strings** → give each string a **canonical key**, a form that every anagram maps to, then group by key in a hashmap. Two common keys:
+  - the sorted string: easy, O(L log L)
+  - the count signature: faster, O(L)
+- **General lesson:** when the problem asks you to group "equivalent" things, define a key that is identical for equivalent items and different otherwise.
+
 ### Variation 1: Anagram Check (LC 242)
 
 **Problem:** Given two strings `s` and `t`, return `true` if `t` is an anagram of `s` (same characters with same multiplicities).
+
+**Intuition:** An anagram uses exactly the same letters, the same number of times. Count the letters of `s` up and the letters of `t` down. If every count ends at zero, they match.
 
 **Approach (Frequency-count compare):**
 - Length mismatch → instantly `false`.
@@ -333,6 +413,8 @@ boolean isAnagram(String s, String t) {
 ### Variation 2: Group Anagrams (LC 49)
 
 **Problem:** Given an array of strings, group those that are anagrams of each other.
+
+**Intuition:** Comparing every pair of strings would be O(N²). Instead, give every string a **label** that all of its anagrams share. Sorting the letters is the simplest label: `"eat"`, `"tea"` and `"ate"` all become `"aet"`. Then a hashmap from label to list does the grouping in one pass.
 
 **Approach (Canonical-key hashing):**
 - Two strings are anagrams iff they share a **canonical form**. Choose any deterministic transform invariant under reordering:
@@ -359,6 +441,8 @@ Map<String, List<String>> groupAnagrams(String[] strs) {
 ### Variation 3: Encode String as Key (Frequency canonical form)
 
 **Problem:** Build a canonical key per string so anagrams produce identical keys — without sorting.
+
+**Intuition:** Sorting just to build a key wastes time. The letter counts already describe an anagram group completely. Turn the 26 counts into a string and use that as the key. Include the letter next to each count, so two different count patterns can never produce the same string.
 
 **Approach (Frequency-array serialization):**
 - Build `freq[26]` from the string, then serialize as `count + letter` pairs (e.g., `"aab" → "2a1b"`).
@@ -394,9 +478,17 @@ String encode(String s) {
 
 ## P4: Stack-Based String Problems
 
+### Intuition — How to Think
+- **Trigger:** the string has **nesting**, meaning something opens and must close later, innermost first. That's LIFO, so use a stack.
+- **A stack is recursion done by hand.** At `(` or `[` you "enter a function", so save the outer state on the stack and start fresh. At `)` or `]` you "return", so pop the outer state and combine it with the inner result.
+- **Ask: "What context do I need to restore when this scope ends?"** Push exactly that. It's the open bracket for validation, the `(count, prefix)` for decode, and the `(result, sign)` for a calculator.
+- Removing **adjacent** pairs ("remove adjacent duplicates") also fits: the stack top is "the character just before me" after all earlier removals.
+
 ### Variation 1: Valid Parentheses (LC 20)
 
 **Problem:** Given a string `s` of `()[]{}`, return `true` if every opening bracket is correctly matched and closed in the right order.
+
+**Intuition:** The bracket opened **last** must close **first**, so every closer must match the top of the stack. At the end, anything left open is unmatched.
 
 **Approach (Stack of opens):**
 - Iterate left to right. Push every opening bracket.
@@ -426,6 +518,8 @@ boolean isValid(String s) {
 ### Variation 2: Decode String (LC 394)
 
 **Problem:** Decode strings of the form `k[encoded]` where `encoded` may itself contain nested `k[...]`. Example: `"3[a2[c]]" → "accaccacc"`.
+
+**Intuition:** Every `k[` starts a **new, independent sub-problem**: build the inside string, then repeat it `k` times. But you can't finish the outer string until the inner one is done. So at `[`, **save** the outer progress (what you've built so far and the repeat count) on stacks and start an empty builder. At `]`, the inner part is complete: repeat it and glue it back onto the saved outer part.
 
 **Approach (Two stacks — count + string-builder):**
 - Walk the input character by character; track a current count `k` and current `StringBuilder`.
@@ -466,6 +560,11 @@ String decodeString(String s) {
 ### Variation 3: Basic Calculator (LC 224)
 
 **Problem:** Implement a calculator that evaluates a string expression containing non-negative integers, `+`, `-`, `(`, `)`, and spaces. No `*` or `/`.
+
+**Intuition:**
+- With no brackets it's easy: keep a running `result` and the `sign` of the next number, so each number gets `result += sign * num`.
+- A bracket is a **mini-expression** whose final value gets multiplied by the sign in front of it. So at `(`, save the outer `result` and that `sign`, then evaluate the inside from scratch.
+- At `)`, the inner value is finished. Apply the saved sign and add it to the saved outer result. It's the same "save context, then restore" idea as Decode String.
 
 **Approach (Stack of (result, sign) snapshots):**
 - Maintain four running variables: `result`, `num` (current number being parsed), `sign` (`+1` or `-1`), and a `stack`.
@@ -525,6 +624,13 @@ int calculate(String s) {
 
 ### Why KMP?
 Naive: O(n × m). KMP: O(n + m).
+
+### Intuition — How to Think
+- **Naive matching wastes work.** After matching `ababa` and failing on the next character, it slides the pattern by one and re-compares characters it has **already seen**.
+- **Key insight:** at the moment of a mismatch, you already know what the last few text characters are, because they're the pattern characters you just matched. So the question "where could the next match start?" depends only on the **pattern**, not the text.
+- The answer is the **longest prefix of the pattern that is also a suffix** of what you matched, because that part is already lined up. Precompute it for every position: that's the `lps` array.
+- So on a mismatch, **never move the text pointer back**. Just slide the pattern pointer to `lps[j−1]` and continue. The text is read once → O(n + m).
+- **Also use LPS directly** for "longest prefix that is also a suffix" problems (Shortest Palindrome, repeated pattern). Often you build it on `pattern + '#' + text`.
 
 ### The LPS Array (failure function)
 LPS = `Longest Proper Prefix which is also Suffix`.
@@ -657,6 +763,8 @@ That is why KMP avoids repeated comparisons.
 
 **Problem:** Given a string `s`, return `true` if it can be constructed by repeating some non-empty substring two or more times.
 
+**Intuition:** If `s` is made of repeated blocks, shifting it by one block gives back the same string. Gluing `s + s` contains every possible shift of `s`. Cut off the first and last character so the two trivial copies (shift 0 and shift n) can't match. If `s` still appears somewhere inside, some non-trivial shift reproduces it, so it must be built from a repeated block.
+
 **Approach (Concatenation trick):**
 - Form `doubled = s + s` and search for `s` in `doubled[1 : 2n-1]` (strip the very first and very last character).
 - Why it works: if `s = p` repeated `k ≥ 2` times, then `s + s` contains `s` starting at index `|p|` (a rotation of `p`-blocks). Conversely, finding `s` in the trimmed `doubled` implies a rotation by some `d < n` maps `s` to itself, which forces a period `d | n`.
@@ -691,6 +799,8 @@ boolean repeatedSubstringPattern(String s) {
 
 **Problem:** Given an array of strings, return their longest common prefix; return `""` if there is none.
 
+**Intuition:** The common prefix can only get **shorter** as you add more strings. Start with the first string as your guess, and trim it until the next string starts with it. Repeat for every string. Whatever survives is common to all of them.
+
 **Approach (Horizontal scan / shrink-to-fit):**
 - Start with `prefix = strs[0]`. For each subsequent string, **shrink** the prefix from the right until `strs[i].startsWith(prefix)`.
 - Early exit if `prefix` becomes empty — no common prefix possible.
@@ -698,7 +808,7 @@ boolean repeatedSubstringPattern(String s) {
 - Alternatives: vertical scan (compare char `j` across all strings, stop at first mismatch); divide-and-conquer; binary search on the prefix length (`O(S · log minLen)`).
 
 ```java
-// Binary search on the length
+// Horizontal scan — shrink prefix until every string starts with it
 String longestCommonPrefix(String[] strs) {
     if (strs.length == 0) return "";
     String first = strs[0];
@@ -715,6 +825,8 @@ String longestCommonPrefix(String[] strs) {
 
 **Problem:** Convert a string to a 32-bit signed integer following these rules: skip leading whitespace; optional `+`/`-` sign; consume digits until a non-digit; clamp the result to `[Integer.MIN_VALUE, Integer.MAX_VALUE]`.
 
+**Intuition:** There's no clever algorithm here. It tests whether you can turn rules into **ordered phases** without missing an edge case: spaces → sign → digits → stop. The one real idea is checking for overflow **before** it happens. `result * 10 + d` overflows exactly when `result > MAX/10`, or when `result == MAX/10` and `d > 7`.
+
 **Approach (Single-pass state machine):**
 - Walk left to right with an explicit phase: whitespace → sign → digits.
 - Skip leading spaces only once (not interleaved).
@@ -727,6 +839,8 @@ String longestCommonPrefix(String[] strs) {
 ### 3. Count and Say (LC 38)
 
 **Problem:** Define `countAndSay(1) = "1"`. For `n > 1`, `countAndSay(n)` is the **run-length encoding** of `countAndSay(n-1)`, where each run of identical digits is read as "count then digit" (e.g., `"1211" → "111221"` because it has *one* 1, *one* 2, *two* 1s). Return `countAndSay(n)`.
+
+**Intuition:** Each step just **describes the previous string out loud** in groups: "one 2, two 1s" → `"1221"`. So it's run-length encoding applied `n − 1` times. Group consecutive equal characters with an inner pointer, and write out the count followed by the character.
 
 **Approach (Iterative run-length encoding):**
 - Start with `s = "1"`. Loop `n - 1` times.

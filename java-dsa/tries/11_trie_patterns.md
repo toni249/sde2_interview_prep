@@ -10,16 +10,45 @@ TRIE
 ├── P1: Standard Trie      → insert, search, startsWith (autocomplete)
 ├── P2: Word Search        → word search in grid (Trie + DFS)
 ├── P3: XOR Trie           → maximum XOR pair
-└── P4: Trie + DP          → word break, palindrome pairs
+├── P4: Trie + DP          → word break, palindrome pairs
+└── P5: Streaming          → stream of characters (reversed-word trie)
 ```
+
+---
+
+## How to Think — Trie Intuition
+
+### What problem does a trie solve?
+- A HashSet answers "is this **exact** word present?" A trie answers "**which words start with this prefix?**", and it answers it for **many words at once**.
+- Words with the same beginning **share the same path**: `car`, `cart` and `care` all walk through `c → a → r`. So one walk down the trie checks a prefix against the whole dictionary together.
+
+### Signals in the problem statement
+| You read... | Think... |
+|-------------|----------|
+| "prefix", "startsWith", "autocomplete", "shortest root" | Standard trie (P1) |
+| "find **all** these words in a grid / text" | Trie of the words + DFS, which searches every word in one pass (P2) |
+| "maximum XOR of two numbers" | Binary trie of bits, walked greedily from the MSB (P3) |
+| "split a string into dictionary words" | Trie + DP, where the trie stops dead-end prefixes early (P4) |
+| "does any suffix of the stream match a word?" | Trie of **reversed** words (P5) |
+
+### The key benefit: early pruning
+When you walk the trie alongside your input (a grid path, a substring, a stream) and hit a `null` child, **no word in the dictionary can continue from here**, so you stop immediately. That's what turns "check each word separately" into "check all words at once".
 
 ---
 
 ## P1: Standard Trie
 
+### Intuition — How to Think
+- Think of a **phone book organised letter by letter**: pick the drawer for the 1st letter, then the folder for the 2nd letter, and so on. Each node is "the words that start with this path so far".
+- Each node needs only two things: **links to the next letters** and **"does a word end here?"** (`isEnd`). The letter itself is implied by which link you followed.
+- `search` and `startsWith` do the same walk. The only difference is whether the final node must have `isEnd` set.
+- Every operation costs O(word length), no matter how many words are stored.
+
 ### Variation 1: Implement Trie (Prefix Tree) (LC 208)
 
 **Problem:** Build a `Trie` with `insert(word)`, `search(word)` (exact match), and `startsWith(prefix)` (any word that begins with prefix).
+
+**Intuition:** Insert = walk the letters and create any missing links, then mark the last node as "a word ends here". Search = walk the letters, fail if a link is missing, and at the end check that mark. StartsWith = the same walk without the final check.
 
 **Approach (26-ary character tree):**
 - **What each node stores:** an array of 26 children (one per lowercase letter) and a boolean `isEnd` marking whether *some* inserted word ends here. The node itself does not store its letter — its position in the parent's `children[]` is the letter.
@@ -74,6 +103,8 @@ class Trie {
 
 **Problem:** Design a data structure supporting `addWord(word)` and `search(word)`, where `word` in search may contain '.' as a wildcard matching **any single letter**.
 
+**Intuition:** A normal letter has exactly one path to follow. A `.` could be any letter, so **try every child** that exists. That makes the search a DFS that branches only at dots and returns `true` as soon as any branch completes the word.
+
 **Approach (Trie + recursive branching at wildcards):**
 - Same trie structure as LC 208 — each node holds 26 children + `isEnd`.
 - Search recursion: for a regular char, descend one branch (O(1)); for `'.'`, **branch into all 26 non-null children** and recurse — DFS short-circuits as soon as a match path completes.
@@ -101,6 +132,8 @@ boolean searchHelper(String word, int idx, TrieNode node) {
 ### Variation 3: Replace Words (LC 648)
 
 **Problem:** Given a list of `dictionary` "roots" and a `sentence`, replace every word in the sentence with the **shortest root** that is a prefix of that word. If no root matches, keep the word as-is.
+
+**Intuition:** You want the **shortest** root that the word starts with. Put all roots in a trie and walk the word down it. The **first** node marked as a root's end is the shortest match, so stop right there. If the path breaks first, no root fits. With a HashSet you'd have to test every prefix length separately.
 
 **Approach (Trie of roots + greedy shortest-prefix walk):**
 - Insert all roots into a trie; each `isEnd` node marks the end of a root.
@@ -150,6 +183,8 @@ String findRoot(TrieNode root, String word) {
 ## P2: Word Search II — Trie + DFS (LC 212)
 
 **Problem:** Given an `m x n` board of letters and a list of `words`, return **all words from the list** that can be formed by walking adjacent (4-directional) cells, with each cell used at most once per word.
+
+**Intuition:** Running Word Search (LC 79) once per word repeats the same grid walks over and over. Flip it: put **all** the words in a trie and do **one** DFS over the grid, moving down the trie as you move across the board. The path you've walked is a prefix. If the trie has no child for the next letter, no word continues that way, so prune. Whenever you reach a node where a word ends, you've found it.
 
 **Approach (Trie + backtracking DFS):**
 - **What each trie node stores:** the 26 children + the word itself (or `isEnd` flag) at the terminal node. Storing the whole word at the end node avoids reconstructing it via a path-stack.
@@ -207,6 +242,13 @@ void dfs(char[][] board, int i, int j, TrieNode node, StringBuilder path, Set<St
 > Store numbers bit by bit (MSB to LSB) in a Trie.
 > For each number, greedily choose the opposite bit at each level to maximize XOR.
 
+### Intuition — How to Think
+- XOR gives a 1 wherever two bits **differ**. A 1 in a high bit is worth more than all the lower bits combined (`2^i > 2^(i-1) + … + 1`).
+- So to maximize `x XOR y`, you want `y` to differ from `x` in the **highest bit possible**, then the next highest, and so on. That's a greedy choice made **bit by bit from the top**.
+- A trie of numbers written as bits (MSB first) lets you ask at each level: "does any stored number have the **opposite** bit here?" If yes, go that way and gain this bit. If no, take the same bit and lose it.
+
+
+
 **What each XOR-trie node stores:** exactly 2 children — one for bit `0`, one for bit `1`. Depth = bit position (typically 32 for ints), so every number lives on a path of length 32 from the root. **Each level represents one bit, MSB → LSB.**
 
 **Why MSB first?** XOR is maximized when the **highest** differing bit is set — so at each level, if we can take the **opposite bit** (giving us a `1` in this position of the XOR), we get the largest possible contribution `2^i`. Greedy from MSB downward is optimal because higher bits dominate.
@@ -250,6 +292,8 @@ class XORTrie {
 
 **Problem:** Given an integer array `nums`, return the maximum value of `nums[i] XOR nums[j]` for any `i != j`.
 
+**Intuition:** Checking all pairs is O(n²). Instead, for each number ask "what's the best partner among the others?" The best partner is the one whose bits are **opposite** to mine from the top bit down, as far as possible. Store all numbers in a bit trie, and each lookup is a 32-step greedy walk.
+
 **Approach (Binary trie + greedy MSB walk):**
 - Insert every number into a 32-level binary trie (bits MSB → LSB).
 - For each `num`, walk the trie from the root: at each level, look for the **opposite bit** child — if it exists, taking it sets a `1` in that bit of the XOR (best possible); else fall back to the same bit.
@@ -274,6 +318,8 @@ int findMaximumXOR(int[] nums) {
 ### Word Break (LC 139)
 
 **Problem:** Given a string `s` and a dictionary of words `wordDict`, return `true` if `s` can be **segmented** into a space-separated sequence of one or more dictionary words (words can be reused).
+
+**Intuition:** `dp[i]` = "the first `i` characters can be split into words". From every position you can reach, try to place one more word. Instead of testing every possible substring against a set, **walk the trie** from that position. Each `isEnd` you pass marks a new reachable position, and a missing child means no longer word fits, so stop early.
 
 **Approach (Trie + 1-D DP):**
 - `dp[i]` = "can `s[0..i)` be segmented?". Base `dp[0] = true`.
@@ -312,6 +358,8 @@ boolean wordBreak(String s, List<String> wordDict) {
 ### Stream of Characters (LC 1032)
 
 **Problem:** Implement `StreamChecker(words)` and `query(char)` that returns `true` if **any of the last k characters typed so far** spells a word in `words` (for any k).
+
+**Intuition:** New characters arrive at the **end**, so you're asking "does the stream **end with** some word?" A normal trie matches from a word's start, but here you know where the word ends (now) and not where it starts. So **reverse everything**: store the words reversed and read the stream backwards from the newest character. Now a suffix check becomes a normal prefix walk.
 
 **Approach (Reversed-word trie + suffix matching):**
 - Key trick: insert each dictionary word **reversed** into the trie. Then on each `query(c)`, append `c` to a running buffer and walk the trie from the **end of the buffer backwards** — this checks whether any suffix of the typed stream is a reversed dictionary word, i.e. any dictionary word is a suffix of the stream.

@@ -19,6 +19,37 @@ TREES
 
 ---
 
+## How to Think — Tree Intuition
+
+### The one mindset: "trust the recursion"
+A tree is a root plus two smaller trees. So for almost every tree problem, ask:
+> **"If I magically knew the answer for my left subtree and my right subtree, how would I compute the answer for me?"**
+
+Write that combine step, add a `null` base case, and you're done. Don't trace the whole recursion in your head. Trust that the subtree calls return the right thing.
+
+### Decide the direction of information flow
+| Style | Info flows | Use when | Example |
+|-------|-----------|----------|---------|
+| **Top-down** (preorder-ish) | Parent → child via **parameters** | The child needs something from its ancestors: running sum, allowed range, depth, path so far | Path Sum, Validate BST, root-to-leaf paths |
+| **Bottom-up** (postorder) | Child → parent via **return values** | The parent needs a summary of its subtrees: height, size, max gain, "found p or q?" | Height, Diameter, Balanced, LCA, Max Path Sum |
+
+If you're unsure, ask: *"Does a node need info from above, or from below?"*
+
+### The "return one thing, record another" trick
+Some answers (diameter, max path sum) **bend** through a node and use both children, but a parent can only **extend** a straight path coming up from one child. So:
+- **return** what the parent can use (the best single downward branch)
+- **record in a global** the best answer that bends here (left + node + right)
+
+### DFS or BFS?
+- Anything about **levels** (level order, right view, zigzag, min depth, width) → **BFS** with the `size = queue.size()` snapshot.
+- Everything else → **DFS** (shorter code, O(h) space).
+
+### BST = sorted data in tree shape
+- **Inorder traversal of a BST gives the values in sorted order.** Any "k-th smallest", "validate", or "closest value" question becomes an array question.
+- At each node you can discard **one whole side** by comparing values, which is binary search on a tree, O(h).
+
+---
+
 ## Boilerplate
 
 ```java
@@ -32,6 +63,16 @@ class TreeNode {
 ---
 
 ## P1: DFS Traversals
+
+### Intuition — How to Think
+- The three orders differ only in **when you handle the node itself** compared with its children:
+  - **Preorder (node first)** → use when the node must act **before** its children: copying or serializing a tree, passing values down.
+  - **Inorder (node in the middle)** → only meaningful for BSTs, where it gives **sorted** order.
+  - **Postorder (node last)** → use when the node needs its children's **results** first: height, deleting a tree, any bottom-up computation.
+- **Iterative versions = simulating the call stack yourself.**
+  - Preorder: pop a node, record it, push right then left (so left is processed first).
+  - Inorder: keep going left and pushing nodes. When you can't go further, pop, record, then step right.
+  - Postorder: do a "node, right, left" preorder and reverse the result.
 
 ### The Three Orders
 
@@ -114,6 +155,12 @@ List<Integer> postorderIter(TreeNode root) {
 
 ## P2: BFS — Level Order
 
+### Intuition — How to Think
+- A queue processes nodes in the order they were discovered, and since you discover children after their parent, nodes come out **level by level**.
+- **The level-boundary trick:** at the start of each round, `queue.size()` is exactly the number of nodes on the current level. Process exactly that many, and anything you add during the round belongs to the next level.
+- Once you have levels, most "level" questions become simple: last node of the level = right view, first = left view, reverse every other level = zigzag, sum/count = averages.
+- **BFS also finds the shallowest node first.** For "minimum depth" or "nearest leaf", BFS can stop early, while DFS must explore everything.
+
 ### Template
 ```java
 List<List<Integer>> levelOrder(TreeNode root) {
@@ -141,6 +188,8 @@ List<List<Integer>> levelOrder(TreeNode root) {
 ### Variation 1: Right Side View (LC 199)
 
 **Problem:** Given a binary tree, return the values of nodes you can see when looking at it from the **right** side, ordered top to bottom.
+
+**Intuition:** From the right side, you see exactly **one node per level**: the rightmost one. Everything else on that level is hidden behind it. So it's level order, keeping only the last node of each level. (DFS version: visit right before left, and the first node you reach at each new depth is the visible one.)
 
 **Approach (BFS level order, top-down via queue):**
 - Standing on the right, the only node visible per level is the **last node** popped from that level — every other node is occluded by something to its right.
@@ -174,6 +223,8 @@ List<Integer> rightSideView(TreeNode root) {
 
 **Problem:** Return the level-order traversal of a binary tree's values, but with **direction alternating** per level — level 0 left-to-right, level 1 right-to-left, level 2 left-to-right, and so on.
 
+**Intuition:** The tree is traversed the same way. Only the **output order** of each level changes. Don't mess with the queue. Just fill each level's list forwards or backwards depending on a flag that flips every level.
+
 **Approach (BFS + per-level direction flag):**
 - The BFS structure is unchanged — we still enqueue children left-then-right. Only the **way we append into the level's list** flips.
 - Maintain a `leftToRight` boolean; on each odd level, insert at index `0` (which reverses the order without reversing the queue or revisiting children).
@@ -195,6 +246,8 @@ leftToRight = !leftToRight;
 ### Variation 4: Connect Next Right Pointers (LC 116, 117)
 
 **Problem:** Each node has a `next` pointer (default `null`). Populate `next` so it points to the next node **on the same level**, or `null` if the node is the rightmost on its level. LC 116 = perfect binary tree, LC 117 = any binary tree. Solve in O(1) extra space (recursion stack aside).
+
+**Intuition:** BFS with a queue would solve it easily, but that's O(n) space. Notice that once a level is linked by `next` pointers, **that level is itself a linked list you can walk**, so it can replace the queue. Walk the current level through `next` and link its children into the next level as you go (a dummy head makes that easy). Then drop down a level and repeat.
 
 **Approach (Use the already-built `next` chain of the current level — top-down):**
 - Treat the current level as a **linked list** built by `next` pointers (root's level has just one node, length 1).
@@ -243,9 +296,21 @@ Node connect(Node root) {
 > For ANY path problem, the postorder traversal (bottom-up) is your friend.
 > Process children first, then use their results to compute the current node's answer.
 
+### Intuition — How to Think
+- **First classify the path:**
+  - **Root → leaf** → top-down. Carry the running sum or path **down** as a parameter, and check at the leaf.
+  - **Downward, starting anywhere** → top-down + **prefix sum hashmap** on the current root-to-node path (like "subarray sum = k" on an array).
+  - **Any node → any node (may bend)** → bottom-up. Each node returns its best **one-sided** branch, and the global answer considers bending at that node.
+- **Collecting paths** (not just checking) → keep a path list, add on the way down, and **remove on the way up**. That's backtracking.
+- **Negative values** mean you can't stop early when the sum gets too big. And a negative subtree contribution should be **dropped** (`max(0, gain)`).
+
+
+
 ### Variation 1: Path Sum (root to leaf) — LC 112
 
 **Problem:** Given a binary tree and an integer `targetSum`, return `true` iff there exists a **root-to-leaf** path whose values add up to exactly `targetSum`.
+
+**Intuition:** Walk down from the root and keep subtracting each node's value from the target. "Does a path from here sum to `t`?" becomes "does a path from my child sum to `t − me`?" When you reach a leaf, the question is simply whether what's left equals the leaf's value.
 
 **Approach (Top-down DFS, pass remaining sum down):**
 - At each node, subtract `node.val` from the remaining target and recurse. This is top-down: we **pass info down via parameters** (the remaining target) rather than computing from children's returns.
@@ -266,6 +331,8 @@ boolean hasPathSum(TreeNode root, int target) {
 ### Variation 2: All Root-to-Leaf Paths (LC 257)
 
 **Problem:** Return all root-to-leaf paths in any order, each formatted as `"v1->v2->...->vk"`.
+
+**Intuition:** Carry the path so far as you go down. When you hit a leaf, that path is complete, so save it. Strings are immutable, so passing `path + "->"` gives each branch its own copy automatically, with no manual undo needed.
 
 **Approach (Top-down DFS with path accumulator):**
 - Pass the **partial path string** (or a `List<Integer>` you mutate + backtrack) down as a parameter — top-down style.
@@ -293,6 +360,12 @@ void dfs(TreeNode node, String path, List<String> result) {
 ### Variation 3: Maximum Path Sum (ANY path, LC 124) — FAANG Hard
 
 **Problem:** A path is any sequence of nodes connected by parent-child edges (no node repeated). It does **not** have to pass through the root or end at a leaf. Return the maximum sum of node values along any such path.
+
+**Intuition:**
+- Every path has one **highest node** where it bends: it comes up from the left, passes through that node, and goes down to the right. So try every node as the bend point: `left branch + node + right branch`.
+- But when a node reports to its **parent**, the parent can only continue a straight line. So it returns `node + the better of its two branches`, not both.
+- A branch with a negative sum only hurts, so treat it as 0 (don't take it).
+- That's the "return one thing, record another" pattern: return the single branch, record the bent path in a global max.
 
 **Approach (Bottom-up DFS — separate "what I return" vs "what I record"):**
 - The classic two-quantity trick:
@@ -329,6 +402,8 @@ int maxGain(TreeNode node) {
 ### Variation 4: Path Sum III (count paths summing to target, LC 437)
 
 **Problem:** Count the number of paths whose values sum to `targetSum`. The path must go **downward** (parent → child) but can start and end at any node (not necessarily root or leaf).
+
+**Intuition:** Any downward path is a slice of some root-to-node chain, and that chain is just an array. So use **Subarray Sum Equals K** on it: keep the running sum from the root, and count earlier prefix sums equal to `running − target`. The catch is that only **ancestors** can be starting points. So when you return from a node, remove its prefix from the map, and siblings won't see it.
 
 **Approach (Prefix sum on the root-to-node path + HashMap, top-down DFS with backtracking):**
 - Mirrors the **subarray-sum-equals-k** trick, except the "array" is the chain of values from the root to the current node.
@@ -374,6 +449,13 @@ int dfs(TreeNode node, long running, int target, Map<Long, Integer> map) {
 
 ## P4: Tree Properties
 
+### Intuition — How to Think
+- Properties like height, size, balance and symmetry are **bottom-up**: you can only know them for a node once you know them for its children.
+- Template: `answer(node) = combine(answer(left), answer(right), node)` with a clear value for `null`.
+- **If the property is "for every node X holds"** (balanced, valid), don't call a separate helper at each node (that's O(n²)). **Fuse the check into the same pass** and use a sentinel like `-1` to mean "already broken, stop".
+- **If the answer may not pass through the root** (diameter), compute it at every node and keep a global max.
+- **Comparing two trees or two halves** (symmetric, same tree) → recurse on **pairs** of nodes.
+
 ### Variation 1: Height / Depth
 ```java
 int height(TreeNode root) {
@@ -385,6 +467,8 @@ int height(TreeNode root) {
 ### Variation 2: Diameter (LC 543)
 
 **Problem:** The diameter is the **number of edges** on the longest path between any two nodes in the tree. The path may or may not pass through the root. Return that diameter.
+
+**Intuition:** The longest path bends at some node and goes down into both subtrees. Its length is `height(left) + height(right)`. You're already computing heights bottom-up, so at each node, also check whether bending here beats the best so far. Return the height to the parent, and keep the diameter in a global.
 
 **Approach (Bottom-up DFS — height calculation with a side effect):**
 - For every node, the longest path **bending at that node** has length `height(left) + height(right)` (in edges).
@@ -413,6 +497,8 @@ int height(TreeNode node) {
 ### Variation 3: Balanced Binary Tree (LC 110)
 
 **Problem:** A balanced binary tree is one where, for **every** node, the heights of the two subtrees differ by **at most 1**. Return `true` iff the tree is balanced.
+
+**Intuition:** Checking balance needs heights, and computing heights already visits every node. So do both in one pass: return the height, or `-1` if something below is already unbalanced. Once any subtree says `-1`, there's no point continuing, so pass `-1` straight up.
 
 **Approach (Bottom-up DFS with sentinel — O(n)):**
 - Naive O(n²): call `height` at each node and check the imbalance.
@@ -444,6 +530,8 @@ int checkHeight(TreeNode node) {
 
 **Problem:** Return `true` iff the tree is a mirror of itself around its center — i.e., the left subtree is the mirror image of the right subtree.
 
+**Intuition:** "Is one tree symmetric?" is awkward to recurse on. Rephrase it as "are **these two** trees mirrors of each other?" which recurses naturally. Two trees are mirrors when their roots match, and each one's **outside** child mirrors the other's outside child (left.left ↔ right.right), and the **insides** mirror too (left.right ↔ right.left).
+
 **Approach (Top-down DFS comparing two pointers simultaneously):**
 - Generalize "is this tree symmetric?" into "are these two subtrees mirror images?" — call recursively with `(root.left, root.right)`.
 - Two trees `L` and `R` are mirrors iff:
@@ -471,9 +559,17 @@ boolean isMirror(TreeNode l, TreeNode r) {
 
 ## P5: Lowest Common Ancestor (LCA)
 
+### Intuition — How to Think
+- The LCA is the node where the paths to `p` and `q` **split**: `p` is in one subtree and `q` in the other. Or it's `p` or `q` itself, when one is above the other.
+- **Plain binary tree:** you don't know where `p` and `q` are, so search both sides and let each subtree **report back** "I found something" (bottom-up). The first node that gets a report from **both** sides is the split point.
+- **BST:** values tell you the direction. If both are smaller, go left. If both are bigger, go right. Otherwise you're at the split. No search needed.
+- **Parent pointers:** each node's ancestors form a linked list up to the root. LCA = where the two lists **intersect** (same trick as intersecting two linked lists).
+
 ### Variation 1: LCA in Binary Tree (LC 236)
 
 **Problem:** Given a binary tree (no BST property, no parent pointers) and two nodes `p` and `q` guaranteed to exist, return their **lowest common ancestor** — the deepest node that is an ancestor of both.
+
+**Intuition:** Ask each subtree, "did you find `p` or `q`?" If the left says yes **and** the right says yes, they're split across you, so **you** are the LCA. If only one side says yes, everything interesting is down there, so pass its answer up. If you **are** `p` or `q`, return yourself right away. If the other one is below you, you're still the LCA, and if it's elsewhere, an ancestor will see both reports.
 
 **Approach (Bottom-up DFS, return signals from subtrees):**
 - Each recursive call returns one of three things, treated uniformly as "a candidate ancestor or null":
@@ -504,6 +600,8 @@ TreeNode lowestCommonAncestor(TreeNode root, TreeNode p, TreeNode q) {
 
 **Problem:** Same as LC 236 but the tree is a **BST**. Find the LCA of nodes `p` and `q`.
 
+**Intuition:** In a BST, you know where a value lives just by comparing. If both `p` and `q` are smaller than the current node, both are on the left, so go left. If both are bigger, go right. The first node where they **don't** go the same way (or that equals one of them) is the split point, which is the LCA.
+
 **Approach (Iterative top-down walk using BST order):**
 - BST property: every node in the left subtree is smaller, every node in the right subtree is larger.
 - Starting from the root: if **both** `p` and `q` are smaller → LCA must be in the left subtree. If both larger → right subtree. Otherwise (`p` and `q` straddle `root.val`, or one equals it) → `root` is the LCA.
@@ -527,6 +625,8 @@ TreeNode lowestCommonAncestor(TreeNode root, TreeNode p, TreeNode q) {
 ### Variation 3: LCA with Parent Pointers
 
 **Problem:** Each node has a `parent` field. Find the LCA of two given nodes without doing a tree-wide DFS.
+
+**Intuition:** With parent pointers, walking up from a node to the root is like walking a linked list. Two such lists from `p` and `q` merge at the LCA and stay together up to the root. So it's "find the intersection of two linked lists": either remember one path in a set, or use the two-pointer switch trick.
 
 **Approach (Two-pointer walk-up — "intersection of two lists" trick):**
 - With `parent` pointers, the chain of ancestors from any node up to the root is a linked list.
@@ -553,9 +653,21 @@ return q;
 > Inorder traversal of BST = sorted array.
 > Use this to solve any "kth" problem on BST.
 
+### Intuition — How to Think
+- **Two superpowers of a BST:**
+  1. **Inorder = sorted.** Anything about order (k-th, validate, successor, recover swapped nodes) becomes an array problem, solved during the inorder walk.
+  2. **Compare and go one way.** Search, insert, delete and LCA only walk **one** root-to-leaf path → O(h).
+- **The BST rule is global, not local.** Every node in the left subtree must be smaller, not just the left child. So carry an allowed `(min, max)` range down the tree.
+- **Building a balanced BST** → the middle element as root splits the rest evenly. Recurse on each half.
+- **Deleting a node with two children** → replace it with its **in-order successor**, the next bigger value. That's the only value that keeps order on both sides.
+
+
+
 ### Variation 1: Validate BST (LC 98)
 
 **Problem:** Determine if a binary tree is a valid BST: every node's value is strictly greater than all values in its left subtree and strictly less than all values in its right subtree (no duplicates).
+
+**Intuition:** Checking each node only against its children misses deeper violations. For example, a node far down the left side that's bigger than the root. Instead, give every node a **window of allowed values** inherited from its ancestors. Going left caps the max at the parent's value, and going right raises the min to it. A node outside its window breaks the BST.
 
 **Approach (Top-down DFS, propagating `(min, max)` allowed range):**
 - Common bug: only comparing `node.val` with `node.left.val` and `node.right.val`. This is **not** sufficient — a node deeper in the left subtree could be larger than the root, violating BST globally but not locally.
@@ -586,6 +698,8 @@ boolean validate(TreeNode node, long min, long max) {
 
 **Problem:** Given a BST and `k`, return the k-th smallest element (1-indexed).
 
+**Intuition:** An inorder walk of a BST visits values in sorted order, so the k-th node you visit **is** the k-th smallest. Count as you go and stop at `k`. No need to collect everything.
+
 **Approach (In-order traversal with early termination):**
 - BST in-order traversal visits nodes in **ascending order**. The k-th node visited is the k-th smallest.
 - Maintain a counter `k`; decrement at each "visit"; when it hits 0, record `node.val` and stop further work.
@@ -614,6 +728,8 @@ void inorder(TreeNode node) {
 
 **Problem:** Given an integer array sorted in ascending order, build a **height-balanced** BST.
 
+**Intuition:** For balance, the root should have about the same number of nodes on each side. In a sorted array, that's the **middle** element. Everything left of it forms the left subtree and everything right forms the right subtree. Apply the same rule recursively to each half.
+
 **Approach (Divide and conquer — top-down recursion on index ranges):**
 - A balanced BST results when, at every level, the root partitions the remaining elements roughly evenly.
 - Recipe: pick `mid = (left + right) / 2` of the current range as the root; recurse on the left half for `root.left` and right half for `root.right`.
@@ -641,6 +757,8 @@ TreeNode build(int[] nums, int left, int right) {
 ### Variation 4: Delete Node in BST (LC 450)
 
 **Problem:** Given a BST root and a `key`, delete the node with that value and return the BST root of the modified tree. The result must still be a valid BST.
+
+**Intuition:** Finding the node is a normal BST search. Removing it depends on its children. With 0 or 1 child, just let the child take its place. With 2 children you can't simply remove it, so **replace its value** with a value that keeps the order: the smallest value in the right subtree (the in-order successor). Then delete that successor, which has at most one child, so it's the easy case.
 
 **Approach (Recursive search + 3-case rewire):**
 - **Locate** the node via BST descent (`key < root.val → left`, `key > root.val → right`).
@@ -689,9 +807,18 @@ TreeNode deleteNode(TreeNode root, int key) {
 
 ## P7: Tree Construction
 
+### Intuition — How to Think
+- You need two pieces of information: **who is the root**, and **which nodes go left vs right**.
+  - **Preorder / postorder** tell you the root (first / last element).
+  - **Inorder** tells you the split: everything before the root is on the left, everything after is on the right.
+- Once you know the left subtree's **size**, you know exactly which slice of preorder/postorder belongs to it. Recurse on both sides.
+- Preorder + postorder alone can't uniquely rebuild a general tree, because neither one tells you the left/right split. That's why inorder is usually one of the two.
+
 ### Variation 1: Build from Preorder + Inorder (LC 105)
 
 **Problem:** Given two arrays `preorder` and `inorder` representing the traversals of a unique binary tree (all values distinct), reconstruct and return the tree.
+
+**Intuition:** Preorder's first value is the root. Find that value in inorder: everything to its left is the left subtree, everything to its right is the right subtree. Now you know the left subtree's size, so you also know which part of preorder belongs to it. Repeat on each side. A hashmap from value to inorder index makes the "find" O(1).
 
 **Approach (Divide and conquer, top-down construction):**
 - **Preorder's first element is the root** of the current subtree. The same value's position in `inorder` splits inorder into the left subtree (everything before the index) and the right subtree (everything after).
@@ -727,6 +854,8 @@ TreeNode build(int[] pre, int preL, int preR, int[] in, int inL, int inR, Map<In
 
 **Problem:** Given `inorder` and `postorder` traversals of a unique binary tree, reconstruct it.
 
+**Intuition:** It's the mirror image of LC 105. Postorder ends with the root, so read it from the back. Reading backwards gives root, then right subtree, then left subtree, so build the **right** child first.
+
 **Approach:**
 - **Postorder's *last* element is the root** (mirror of preorder's *first*). Locate it in `inorder` to split into left/right subtrees.
 - Walk postorder **right to left**: root first, then build the **right** subtree first (because postorder is `L, R, Root` — reading from the end gives Root, then R...), then the left.
@@ -741,6 +870,8 @@ TreeNode build(int[] pre, int preL, int preR, int[] in, int inL, int inR, Map<In
 ## P8: Serialize / Deserialize (LC 297) — FAANG Hard
 
 **Problem:** Design an algorithm to serialize a binary tree to a string and deserialize that string back into the original tree. The format is up to you.
+
+**Intuition:** A single traversal is ambiguous because you can't tell where children are missing. **Write the gaps down too**, with a `null` marker for every empty child. Now preorder alone describes the tree exactly. To rebuild, read the tokens in the **same order** you wrote them: a value makes a node, then build its left child, then its right child. `null` means stop on this side.
 
 **Approach (Preorder DFS with null markers):**
 - A single traversal sequence (e.g., preorder alone) is **not** enough to reconstruct a tree — you also need to know where missing children are. The classic fix is to emit a sentinel (e.g., `"null"`) whenever you'd recurse into a `null` child.

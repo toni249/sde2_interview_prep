@@ -15,7 +15,44 @@ LINKED LIST
 
 ---
 
+## How to Think — Linked List Intuition
+
+### What makes linked lists different
+- **No index access.** You can't jump to the middle or the k-th from the end. Everything is a walk from the head.
+- **But re-linking is O(1).** Moving, inserting or removing a node is just changing pointers. No shifting like in arrays.
+- So the questions are usually: *"How do I find a position without knowing the length?"* (use **two pointers**) and *"How do I rewire nodes without losing the rest of the list?"* (**save `next` first**).
+
+### Signals in the problem statement
+
+| You read... | Think... |
+|-------------|----------|
+| "cycle", "middle", "k-th from end", "intersection" | Fast & slow / gap pointers (P1) |
+| "reverse", "palindrome", "k-group", "reorder" | Reversal (P2), often with "find middle" |
+| "sorted lists", "merge", "sort a list" | Merge (P3); k lists means a heap |
+| "deep copy", "random pointer", "O(1) get/put cache" | HashMap + list, or the interleaving trick (P4) |
+
+### Most "hard" list problems are combos of 3 primitives
+1. **Find the middle** (slow/fast)
+2. **Reverse** a list or a segment
+3. **Merge** two lists
+
+Examples: Palindrome = middle + reverse + compare. Reorder = middle + reverse + merge alternately. Sort List = middle + recurse + merge. When you see a new problem, ask **which primitives it's made of**.
+
+### Two habits that prevent 90% of bugs
+- **Dummy head node** whenever the head itself might change (removal, merge, insertion at front).
+- **Draw 3 nodes on paper** and update pointers in the right order. Write down `next` **before** you overwrite `curr.next`.
+
+---
+
 ## P1: Fast & Slow Pointers (Floyd's Algorithm)
+
+### Intuition — How to Think
+- You can't index into a list, but you can **compare two walkers** moving at different speeds or with a fixed gap.
+- **Speed difference (1 vs 2):**
+  - When fast reaches the end, slow has covered **half** the distance → the middle.
+  - If there's a loop, fast can never reach the end. It **laps** slow, like a faster runner on a circular track, so they must meet.
+- **Fixed gap (`n` apart, same speed):** when the leading pointer hits the end, the trailing one is exactly `n` from the end. That gives you "k-th from the end" in **one pass** without knowing the length.
+- **Ask: "Is the position I want defined relative to the end, the middle, or a loop?"** If yes, use two pointers.
 
 ### Core Idea
 > Two pointers moving at different speeds. Fast moves 2 steps, slow moves 1.
@@ -23,6 +60,8 @@ LINKED LIST
 ### Variation 1: Detect Cycle (LC 141)
 
 **Problem:** Given the head of a singly linked list, return `true` if the list contains a cycle (some node's `next` points back to a previously visited node), else `false`.
+
+**Intuition:** Two runners on a track: if the track is a straight road, the fast one just reaches the finish (`null`). If the track has a loop, the fast one keeps going round and eventually **catches the slow one from behind**. Each step, fast closes the gap by exactly 1, so it can't jump over slow. They must land on the same node.
 
 **Approach (Floyd's Tortoise & Hare):**
 - Use two pointers: slow advances 1 step, fast advances 2 steps.
@@ -46,6 +85,8 @@ boolean hasCycle(ListNode head) {
 ### Variation 2: Find Cycle Entry Point (LC 142)
 
 **Problem:** If the linked list has a cycle, return the node where the cycle begins; otherwise return `null`.
+
+**Intuition:** Meeting tells you a loop **exists**, but not where it starts. The math (below) shows that **head → entry** and **meeting point → entry** are the same distance (going round the loop). So start one walker at the head and one at the meeting point, both at speed 1, and they arrive at the entry together.
 
 **Approach (Floyd's two-phase):**
 - Phase 1: detect cycle exactly like LC 141 — slow/fast meet inside the loop.
@@ -87,6 +128,8 @@ ListNode detectCycle(ListNode head) {
 
 **Problem:** Return the middle node of a singly linked list. If the list has an even number of nodes, return the **second** middle.
 
+**Intuition:** The obvious way is to count the length, then walk n/2 (two passes). With one pass: if fast moves twice as fast, then when fast has covered the whole list, slow has covered exactly half.
+
 **Approach (Fast & Slow):**
 - Slow moves 1 step, fast moves 2 steps. When fast reaches the end, slow is exactly at the middle.
 - For even length, fast becomes `null` and slow lands on the second middle; to get first middle instead, check `fast.next.next != null` in the loop condition.
@@ -108,6 +151,8 @@ ListNode middleNode(ListNode head) {
 ### Variation 4: Nth Node From End (LC 19)
 
 **Problem:** Remove the `n`-th node from the end of the list and return the new head. `n` is guaranteed valid (1 ≤ n ≤ length).
+
+**Intuition:** "n-th from the end" means "n steps behind the last node". Put two pointers `n` apart and walk them together. When the front one falls off the end, the back one is right where you need it. To **delete** a node you need the node **before** it, so make the gap `n + 1`. Start from a dummy node so deleting the head isn't a special case.
 
 **Approach (Two-pointer gap):**
 - Use a **dummy node** before head — this elegantly handles the case where the head itself is removed.
@@ -138,6 +183,8 @@ ListNode removeNthFromEnd(ListNode head, int n) {
 ### Variation 5: Check Palindrome Linked List (LC 234)
 
 **Problem:** Determine whether a singly linked list reads the same forward and backward. Solve in O(n) time and **O(1) space**.
+
+**Intuition:** A palindrome check compares the first half with the second half **read backwards**, but a singly linked list can't walk backwards. So **make** it walk backwards: find the middle and reverse the second half in place. Now both halves read forward and you can compare them node by node. It's two primitives combined: find middle + reverse.
 
 **Approach (Mid + Reverse + Compare):**
 - Find middle via slow/fast. Reverse the second half **in place**.
@@ -176,9 +223,19 @@ boolean isPalindrome(ListNode head) {
 
 ## P2: Reversal Patterns
 
+### Intuition — How to Think
+- Reversing means **every arrow points the other way**. Walk the list and flip one arrow at a time.
+- **The danger:** once you flip `curr.next`, you've lost the way forward. So always save `next` first, then flip, then move ahead. That's the three-pointer dance: `prev, curr, next`.
+- **Partial reversal (a segment, k-groups):** the reversal itself is the same. The real work is the **wiring at the edges**:
+  1. the node **before** the segment must point to the new segment head
+  2. the old segment head (now its tail) must point to whatever comes **after**
+- **Ask: "Which two connections change at the boundary?"** Draw them before you code.
+
 ### Variation 1: Reverse Entire List (LC 206)
 
 **Problem:** Given the head of a singly linked list, reverse the list and return the new head.
+
+**Intuition:** Walk the list once and turn each arrow around so it points at the previous node. Keep three references: what's behind you (`prev`), where you are (`curr`), and where you're going next (`next`, saved before you overwrite it). When you fall off the end, `prev` is the new head.
 
 **Approach (Three-pointer flip):**
 - Maintain `prev`, `curr`, `next`. At each step: save `next = curr.next`, flip `curr.next = prev`, advance `prev = curr; curr = next`.
@@ -214,6 +271,8 @@ ListNode reverseRec(ListNode head) {
 
 **Problem:** Reverse the nodes of the list `k` at a time and return the modified head. If the number of remaining nodes is less than `k`, leave them as-is. Do it in O(1) extra space (besides recursion stack if using recursion).
 
+**Intuition:** Break it into small, repeated jobs: (1) are there `k` nodes left? If not, stop. (2) Reverse just those `k` nodes using the normal reverse. (3) The old first node is now the group's **tail**, so connect it to the result of doing the same thing on the rest. Recursion makes step 3 natural: "solve the rest, then plug it in".
+
 **Approach (Count, reverse, recurse/iterate):**
 - First, walk `k` steps to confirm `k` nodes are available; if not, return head unchanged.
 - Reverse the first `k` nodes using the standard three-pointer trick. After reversal, the original `head` is now the **tail** of the reversed group.
@@ -246,6 +305,8 @@ ListNode reverseKGroup(ListNode head, int k) {
 
 **Problem:** Reverse the nodes of the list from position `left` to position `right` (1-indexed, inclusive) and return the head. Do it in **one pass**.
 
+**Intuition:** Stand at the node just **before** the segment (`prev`). The segment's first node (`curr`) will end up last, so leave it in place. Then repeatedly **pull the node after `curr` out and insert it right after `prev`**. Like moving cards one by one to the front of a hand, this reverses the segment, and the outside connections stay correct the whole time.
+
 **Approach (Head-insertion / "front-insert" trick):**
 - Use a dummy node before head. Walk `prev` to the node just before position `left`.
 - Now `curr = prev.next` is the first node of the sublist. It will stay put and become the tail of the reversed segment.
@@ -277,6 +338,8 @@ ListNode reverseBetween(ListNode head, int left, int right) {
 ### Variation 4: Rotate List (LC 61)
 
 **Problem:** Rotate the linked list to the **right** by `k` places. (Last node becomes the new head, repeated `k` times.) `k` may exceed list length.
+
+**Intuition:** Rotating `k` times one step at a time is wasteful. Rotating by `n` gives back the same list, so only `k % n` matters. A rotation just means **the list starts at a different node**. Join the tail to the head to make a ring, walk to the new tail (`n − k` steps), and cut the ring there.
 
 **Approach (Circularize then cut):**
 - Compute length `n` and walk to the tail in one pass.
@@ -322,9 +385,18 @@ ListNode rotateRight(ListNode head, int k) {
 
 ## P3: Merge & Sort
 
+### Intuition — How to Think
+- **Merging sorted lists:** the next smallest element overall must be one of the **current heads**. Pick the smallest head, attach it, and repeat.
+  - 2 lists → compare 2 heads.
+  - k lists → you need "the smallest of k heads" quickly, so use a **min-heap**.
+- **Sorting a list:** merge sort fits linked lists perfectly. It only needs **sequential** access (find middle, split, merge), and merging lists needs no extra array. Quick sort and heap sort depend on random access, which lists don't have.
+- **Always use a dummy head** for the result, so you never special-case "the first node attached".
+
 ### Variation 1: Merge Two Sorted Lists (LC 21)
 
 **Problem:** Merge two sorted (ascending) linked lists into one sorted list and return its head. Splice nodes (don't allocate new ones).
+
+**Intuition:** It's like merging two sorted piles of cards. Look at the top card of each pile, take the smaller one, and repeat. When one pile is empty, the other pile is already sorted, so attach all of it at once.
 
 **Approach (Two-pointer merge with dummy):**
 - Use a dummy head; `curr` points to the tail of the result we're building.
@@ -349,6 +421,8 @@ ListNode mergeTwoLists(ListNode l1, ListNode l2) {
 ### Variation 2: Merge K Sorted Lists (LC 23) — FAANG Favorite
 
 **Problem:** Given an array of `k` sorted linked lists, merge them into one sorted list.
+
+**Intuition:** Same as merging two lists, but each step you need the smallest of **k** heads. Scanning all k every time costs O(k) per node. A **min-heap** of the k heads gives the smallest in O(log k). Take it, and push that list's next node into its place. Another way: merge lists **pairwise** like a tournament bracket. That's log k rounds, and each round touches every node once.
 
 **Approach (Min-heap of head pointers):**
 - Push the head of every non-null list into a min-heap keyed on `val`. Heap size ≤ k at all times.
@@ -379,6 +453,8 @@ ListNode mergeKLists(ListNode[] lists) {
 ### Variation 3: Sort List (LC 148) — Merge Sort on LL
 
 **Problem:** Sort a linked list in **O(n log n)** time and ideally O(1) extra space (or O(log n) recursion).
+
+**Intuition:** O(n log n) means divide and conquer, and on a list that means **merge sort**. Every step is something a list is good at: find the middle (slow/fast), cut it (`mid.next = null`), sort each half, then merge (LC 21). No random access needed.
 
 **Approach (Merge Sort on linked list):**
 - Why merge sort, not quick sort? Random access is O(n) in a linked list — merge sort needs only sequential access and is natural here.
@@ -416,9 +492,17 @@ ListNode sortList(ListNode head) {
 
 ## P4: In-Place / Tricky Operations
 
+### Intuition — How to Think
+- **Simulation problems** (add numbers, odd/even split): no trick needed. Do what you'd do on paper, node by node, with a dummy head for the output.
+- **"Map old node → new node" problems** (deep copy): the easy version is a `HashMap<old, new>`. The O(1)-space version **stores the mapping in the list itself** by placing each copy right after its original.
+- **"Rewire using known primitives"** (reorder, flatten): break it into find middle / reverse / merge / a stack for "come back later".
+- **O(1) design problems** (LRU): a HashMap gives O(1) **find**, and a doubly linked list gives O(1) **move/remove**. Combine them so each covers what the other can't.
+
 ### Variation 1: Add Two Numbers (LC 2)
 
 **Problem:** Two non-empty linked lists represent non-negative integers in **reverse order**, one digit per node. Add them and return the sum as a linked list in the same form.
+
+**Intuition:** Reverse order is a gift: the head is the **ones digit**, which is exactly where you start when adding by hand. So add digit by digit, carry to the next node, and keep going while either list or the carry remains. A leftover carry (like 9 + 1) creates one extra node.
 
 **Approach (Schoolbook addition with carry):**
 - Walk both lists in parallel. At each position, sum = `l1.val + l2.val + carry`. New digit = `sum % 10`, new carry = `sum / 10`.
@@ -447,6 +531,11 @@ ListNode addTwoNumbers(ListNode l1, ListNode l2) {
 ### Variation 2: Copy List with Random Pointer (LC 138)
 
 **Problem:** Each node has `val`, `next`, and a `random` pointer that may point to any node in the list or null. Return a **deep copy** of the list.
+
+**Intuition:**
+- The hard part is `random`. When you copy node A, its random target might not be copied yet, and even if it is, how do you **find** its copy?
+- **Easy answer:** a map from original to copy. First pass creates all copies, second pass wires `next` and `random` through the map.
+- **O(1)-space answer:** put each copy **right after its original** (`A → A' → B → B'`). Now "the copy of X" is just `X.next`, so the list itself is the map. Then `A'.random = A.random.next`. Finally separate the two lists.
 
 **Approach (Interleaved nodes — O(1) extra space):**
 - Pass 1: For each original node A, create copy A' and weave it in: `A → A' → B → B' → C → C' → ...`.
@@ -497,6 +586,8 @@ Node copyRandomList(Node head) {
 
 **Problem:** Reorder the list in place so it interleaves the first half with the reverse of the second half. Do it without modifying node values.
 
+**Intuition:** Look at the target: first, last, second, second-to-last, ... That's the **first half** interleaved with the **second half reversed**. Once you see that, it's three primitives: find the middle, reverse the second half, and zip the two halves together.
+
 **Approach (Three-step splice):**
 - Step 1: find middle with slow/fast.
 - Step 2: reverse the second half (from `mid.next`), and detach: `mid.next = null`.
@@ -526,6 +617,8 @@ void reorderList(ListNode head) {
 ### Variation 4: Flatten a Multilevel Doubly Linked List (LC 430)
 
 **Problem:** A doubly linked list where each node also has a `child` pointer (itself a doubly linked list, possibly with deeper children). Flatten into a single-level doubly linked list using DFS order. Set all `child` pointers to null and fix `prev`/`next`.
+
+**Intuition:** It's a DFS. When a node has a child, **go down first** and come back to the rest later. "Come back later" is exactly what a stack is for: push the `next` you're skipping, splice the child in, and when you reach a dead end, pop the saved node and attach it.
 
 **Approach (DFS with explicit stack):**
 - Walk `curr` from head. When `curr.child` exists:
@@ -576,6 +669,11 @@ Node flatten(Node head) {
 
 **Problem (LC 146):** Design a data structure with `get(key)` and `put(key, value)` operations, both in **O(1)** average time. Capacity is fixed; when full, evict the **least recently used** key on insert.
 
+**Intuition:**
+- Two needs: **find a key fast** (that's a HashMap) and **keep keys in usage order, with cheap moves** (that's a list).
+- An array or singly linked list can't remove from the middle in O(1). A **doubly** linked list can, as long as you already hold the node, and the HashMap hands you that node.
+- So the map stores key → node, and the list keeps usage order (front = most recent, back = least recent). Every access moves the node to the front, and eviction removes from the back.
+
 **Approach (HashMap + Doubly Linked List):**
 - HashMap gives O(1) lookup from key → node.
 - Doubly linked list (with dummy head and dummy tail sentinels) gives O(1) removal from any position **and** O(1) insertion at the front.
@@ -616,7 +714,7 @@ class LRUCache {
     }
 
     public void put(int key, int value) {
-        if (map.containsKey(key)) remove(map.get(key));
+        if (map.containsKey(key)) remove(map.remove(key));  // drop old entry so size check below is correct
         if (map.size() == capacity) {
             Node lru = tail.prev;
             remove(lru);

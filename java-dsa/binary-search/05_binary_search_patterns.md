@@ -16,6 +16,39 @@ BINARY SEARCH
 
 ---
 
+## How to Think — Binary Search Intuition
+
+### Forget "sorted array". Think "yes/no question with one switch point".
+Binary search works whenever you can ask a yes/no question about a position (or a value) and the answers look like this:
+```
+F F F F F T T T T T        ← you want the FIRST T
+          ↑
+```
+One check at `mid` tells you which side of the switch you're on, so you can throw away half. **Sorted arrays are just one example of this shape.**
+
+### The 3 questions to ask, every time
+1. **What am I searching over?** An **index** range (in an array) or a **value** range (the answer itself: speed, capacity, distance, day).
+2. **What is my yes/no question (the predicate)?** For example `A[mid] >= target`, "can I finish at speed `mid`?", or "is `mid` on the uphill side?"
+3. **Is it monotonic?** Once it turns true, does it stay true? If not, binary search doesn't apply.
+
+### Signals in the problem statement
+
+| You read... | Think... |
+|-------------|----------|
+| "sorted", "find target / first / last / insert position" | Classic BS on index (P1) |
+| "rotated sorted" | BS using "one half is always sorted" (P2) |
+| "peak", "mountain", "bitonic" | BS on slope direction (P3) |
+| "minimize the maximum", "maximize the minimum", "smallest X such that it's possible" | **BS on answer** (P4) |
+| "O(log n)" required, but the data isn't plainly sorted | Look for a hidden monotonic predicate (P5) |
+| "k-th smallest" over a structure you can **count** | BS on value + a counting function (P5) |
+
+### Avoid off-by-one bugs with one rule
+- If `mid` **could be** the answer → keep it: `right = mid`.
+- If `mid` **definitely isn't** the answer → drop it: `left = mid + 1` / `right = mid − 1`.
+- If you ever write `left = mid`, use the **upper** mid `left + (right − left + 1) / 2`, otherwise the loop never ends with 2 elements.
+
+---
+
 ## The Golden Rule of Binary Search
 
 > **Binary search works when you can eliminate half the search space.**
@@ -53,9 +86,17 @@ return left;   // first true position
 
 ## P1: Classic Binary Search
 
+### Intuition — How to Think
+- It's the "guess the number" game. You guess the middle, learn "too high" or "too low", and half the options vanish.
+- **Exact match** → the classic `left <= right` loop, which returns as soon as it finds the target.
+- **Boundaries** (first occurrence, insert position, first bad version) → don't stop on a hit. A hit only says "the answer is here **or further left**". Keep shrinking toward the boundary, and when the loop ends, `left` points to it.
+- Most "find X in sorted" problems are really **lower bound**: the first index where `A[i] >= x`. Learn that one template really well.
+
 ### Variation 1: Standard Search (LC 704)
 
 **Problem:** Given a sorted array `A` and a target value, return the index of `target` in `A`, or -1 if it doesn't exist.
+
+**Intuition:** Look at the middle. If the target is bigger, it can't be anywhere on the left (everything there is even smaller), so discard the left half. If it's smaller, discard the right half. Repeat until you find it or nothing is left.
 
 **Approach (Classic BS):**
 - **Search space:** index range `[0, n-1]`.
@@ -81,6 +122,8 @@ int search(int[] A, int target) {
 ### Variation 2: First and Last Occurrence (LC 34)
 
 **Problem:** Given a sorted array with possible duplicates and a target, return `[firstIndex, lastIndex]` of `target`, or `[-1, -1]` if not found.
+
+**Intuition:** With duplicates, finding *a* copy of the target isn't enough. When you hit the target, **remember it** but keep searching. Go left to find the first copy, or right to find the last. It's the same loop with one rule changed: "a hit means record it and keep going in one direction".
 
 **Approach (Biased BS — keep searching after a hit):**
 - **Search space:** index range `[0, n-1]`.
@@ -121,6 +164,8 @@ int lastOccurrence(int[] A, int target) {
 
 **Problem:** Given a sorted array and a target, return the index where `target` is found, or where it would be inserted to keep the array sorted.
 
+**Intuition:** "Where would it go?" = "the first position whose value is ≥ target". That's the `F F F T T T` shape over the predicate `nums[i] >= target`. The answer can be `n` (after everything), so the search range is `[0, n]`, not `[0, n−1]`.
+
 **Approach (Lower bound / half-open template):**
 - **Search space:** `[0, n]` — note `right = n`, not `n-1`. The answer could be one past the last element (insertion at the end).
 - **Predicate:** "is `nums[mid] >= target`?" — we want the leftmost index where this is true.
@@ -160,6 +205,15 @@ int searchInsert(int[] nums, int target) {
 > In a rotated sorted array, **one half is always normally sorted**.
 > Use this to decide which half to search.
 
+### Intuition — How to Think
+- A rotated array is **two sorted runs glued together**, like `[4 5 6 7 | 0 1 2]`. There's exactly one "break".
+- Cut at `mid` and the break can only be on one side, so **the other side is cleanly sorted**. On a sorted run you can answer "is the target inside?" just by checking its two ends.
+- **Search a target:** if the target fits inside the sorted half, go there. Otherwise go to the other half.
+- **Find the minimum:** the minimum is right after the break. Compare `mid` with the **right end**. If `A[mid] > A[right]`, the break (and the minimum) is to the right. Otherwise `mid` is in the lower run and the minimum is at `mid` or to its left.
+- **Duplicates** can hide which side is sorted (`[2,2,2,0,2]`). When you can't tell, shrink the ends by one and try again.
+
+
+
 ```
 [4, 5, 6, 7, 0, 1, 2]
          ↑ pivot
@@ -169,6 +223,8 @@ Left half [4..7] is sorted. Right half [0..2] is sorted.
 ### Variation 1: Search in Rotated Array (LC 33)
 
 **Problem:** A sorted array of distinct integers was rotated at some unknown pivot (e.g., `[4,5,6,7,0,1,2]`). Given a target, return its index, or -1 if not found. Must be O(log n).
+
+**Intuition:** You can't compare the target with `mid` directly, because the order is broken. But one half is guaranteed sorted, and a sorted half lets you check "does the target fit between its ends?" If yes, go there. If no, it must be in the other half. Either way you discard half.
 
 **Approach (Half-is-sorted invariant):**
 - **Search space:** index range `[0, n-1]`.
@@ -208,6 +264,8 @@ int search(int[] nums, int target) {
 
 **Problem:** A sorted array of distinct integers was rotated at some pivot. Return the minimum value in O(log n).
 
+**Intuition:** The minimum sits right at the "drop" where the big values end. If `nums[mid] > nums[right]`, there's a drop somewhere between `mid` and `right`, so go right. Otherwise `mid..right` climbs smoothly, which means the drop is at `mid` or to its left. Keep `mid`, because it could be the minimum.
+
 **Approach (Compare with right end):**
 - **Search space:** index range `[0, n-1]`.
 - **Invariant:** the minimum is always inside `[left, right]`.
@@ -235,6 +293,8 @@ int findMin(int[] nums) {
 ### Variation 3: With Duplicates (LC 81, 154)
 
 **Problem:** Same as LC 33 / 153 but the array can contain duplicates (e.g., `[2,2,2,0,2]`). Search for target / find min.
+
+**Intuition:** When `left`, `mid` and `right` are all equal, the array gives you no information. The break could be on either side. But you know the end values aren't uniquely needed (a copy of them exists at `mid`), so trim them and look again. It's correct, but in the worst case it's O(n).
 
 **Approach (Shrink ambiguous ends):**
 - Duplicates break the "one half is always sorted" property — when `nums[left] == nums[mid] == nums[right]`, we cannot tell which half is sorted.
@@ -264,9 +324,17 @@ if (nums[left] == nums[mid] && nums[mid] == nums[right]) {
 
 ## P3: Peak Finding
 
+### Intuition — How to Think
+- The array isn't sorted, but you don't need it to be. You only need to know **which direction leads uphill**.
+- Compare `mid` with `mid + 1`. If the next one is higher, you're climbing, and **if you keep climbing you must reach a peak**, because the edges are `−∞` so the climb must stop somewhere. So a peak definitely exists to the right.
+- If the next one is lower, you're going downhill, so a peak is at `mid` or to the left.
+- **Lesson:** binary search only needs a **local** clue that tells you which half is guaranteed to contain an answer.
+
 ### Variation 1: Find Peak Element (LC 162)
 
 **Problem:** Given an integer array where `nums[i] != nums[i+1]`, find any index `i` such that `nums[i] > nums[i-1]` and `nums[i] > nums[i+1]`. Imagine `nums[-1] = nums[n] = -∞`. Must be O(log n).
+
+**Intuition:** Imagine you're on a hill in the fog. You can only see one step ahead. If the step ahead goes up, walk that way: you'll eventually hit a top, because the ground ends in a cliff (`−∞`). If it goes down, a top is behind you or right where you stand. One look discards half of the hill.
 
 **Approach (Follow the ascending slope):**
 - **Search space:** index range `[0, n-1]`.
@@ -296,6 +364,8 @@ int findPeakElement(int[] nums) {
 
 **Problem:** Given a "mountain" array (strictly increases then strictly decreases), return the peak index. Guaranteed there is exactly one peak.
 
+**Intuition:** It's the same as Find Peak, just easier. There's only one hill, so "is `mid` on the uphill side?" is a perfect `T T T F F F` predicate, and the peak is where it switches.
+
 **Approach (Same as Find Peak, simpler guarantee):**
 - **Search space:** index range `[0, n-1]`.
 - Since the array is mountain-shaped, the slope at `mid` uniquely tells us which side the peak is on. No multiple-peak ambiguity.
@@ -320,6 +390,8 @@ int peakIndexInMountainArray(int[] arr) {
 
 **Problem:** A mountain array `arr` and a target. Return the smallest index where `arr[i] == target`, or -1. You may only access elements via a `get(i)` API and should minimize calls (`O(log n)`).
 
+**Intuition:** The whole array isn't sorted, but it's made of **two sorted pieces**: up to the peak it's ascending, after it it's descending. So split it at the peak (one binary search), then run a normal binary search on each piece. Search the ascending side first, because the problem wants the smallest index.
+
 **Approach (Three-phase BS):**
 - **Phase 1:** Find the peak index using LC 852 logic → O(log n).
 - **Phase 2:** Binary search the ascending half `[0, peak]` for `target` (standard ascending BS).
@@ -341,6 +413,16 @@ int peakIndexInMountainArray(int[] arr) {
 ### Core Idea
 > "Minimize the maximum" or "maximize the minimum" → the answer lives in a range.
 > Binary search ON the answer, not on the array.
+
+### Intuition — How to Think
+- **Optimizing directly is hard; checking is easy.** "What's the minimum capacity?" is hard to compute. "Can I ship everything with capacity 50?" is a simple greedy loop.
+- So **turn the optimization into a yes/no question**, and binary search over the possible answers.
+- **Why it's valid:** if capacity 50 works, then 51, 52, ... also work. Feasibility is monotonic: `F F F T T T`. Find the first T.
+- **Steps, every time:**
+  1. **Range:** what's the smallest possible answer (often `max` element)? The largest (often `sum`)?
+  2. **Check:** write `canDo(x)`. It's almost always a **greedy left-to-right pass** like "fill the current group until it overflows, then start a new one".
+  3. **Direction:** minimizing → find the first `true`. Maximizing → find the last `true` (use upper mid).
+- **Recognition phrase:** "minimize the **maximum**" / "maximize the **minimum**" / "minimum speed/capacity/days such that ...".
 
 ### Template
 ```java
@@ -368,6 +450,8 @@ return left;
 ### Variation 1: Koko Eating Bananas (LC 875)
 
 **Problem:** Koko has `n` piles of bananas (`piles[i]`) and `h` hours before the guards return. Each hour she chooses a pile and eats up to `k` bananas (the rest of that pile is wasted that hour). Find the minimum integer `k` (bananas per hour) such that she finishes all piles in `h` hours.
+
+**Intuition:** Directly computing the ideal speed is messy because of the rounding up per pile. But checking one speed is easy: add up `ceil(pile / k)` hours and compare with `h`. Faster is always at least as good, so the valid speeds form `F F F T T T`. Binary search for the slowest speed that works, between 1 and the biggest pile.
 
 **Approach (BS on answer space — minimize speed):**
 - **Search space:** `k ∈ [1, max(piles)]`. Speed > max(piles) is never better; speed 0 doesn't make sense.
@@ -398,6 +482,8 @@ boolean canFinish(int[] piles, int speed, int h) {
 ### Variation 2: Split Array Largest Sum (LC 410) — FAANG Hard
 
 **Problem:** Given an integer array `nums` and an integer `k`, split `nums` into exactly `k` non-empty contiguous subarrays. Minimize the largest subarray sum among the `k` parts.
+
+**Intuition:** Trying every way to split is exponential (or DP). Flip it: **guess** the largest allowed sum `S` and ask "can I split into ≤ k parts with no part bigger than S?" Greedy answers that: keep adding to the current part until it would overflow, then start a new part. A bigger `S` needs fewer parts, so it's monotonic. Binary search over `S` between `max(nums)` and `sum(nums)`.
 
 **Approach (BS on answer space — minimize max sum):**
 - **Search space:** answer `S ∈ [max(nums), sum(nums)]`. Lower bound: even single-element groups can't go below the max element. Upper bound: one group containing everything.
@@ -434,6 +520,8 @@ boolean canSplit(int[] nums, int k, int maxSum) {
 
 **Problem:** A conveyor has packages with weights `weights[i]` loaded in order. Find the **minimum ship capacity** so all packages can be shipped within `days` days. Each day load packages in given order without exceeding capacity.
 
+**Intuition:** Same problem as Split Array with a different story. Days are the parts, packages are the elements, and capacity is the max part sum. Recognizing this kind of re-skin is the real skill: "**contiguous groups, minimize the biggest group**" always means BS on answer + greedy grouping.
+
 **Approach (BS on answer — identical to LC 410):**
 - **Search space:** capacity `C ∈ [max(weights), sum(weights)]`. Min: must fit the heaviest single package. Max: ship everything in one day.
 - **Predicate `canShip(C)`:** greedy — pack consecutive items into current day until adding the next would exceed `C`, then start a new day; feasible iff days used ≤ given `days`.
@@ -468,6 +556,8 @@ boolean canShip(int[] weights, int days, int cap) {
 
 **Problem:** Given stall positions `stalls[]` (sorted after sort) and `k` aggressive cows, place the cows so that the **minimum** distance between any two is **maximized**. Return that maximum minimum distance.
 
+**Intuition:** This time you're **maximizing a minimum**. Guess a gap `d` and ask "can I place all `k` cows with every pair at least `d` apart?" Greedy: put a cow in the first stall, then each next cow in the first stall that's ≥ `d` away. Placing as early as possible leaves the most room. A smaller `d` is always easier, so the shape is `T T T F F F`. Find the **last** T, which means using the upper mid.
+
 **Approach (BS on answer — maximize the minimum):**
 - **Search space:** distance `d ∈ [1, stalls[n-1] - stalls[0]]`. Smallest possible gap is 1, largest is the span.
 - **Predicate `canPlace(d)`:** greedy — place first cow at stalls[0], then place next cow at the first stall ≥ last placed + d; feasible iff we placed all k cows.
@@ -487,11 +577,13 @@ while (left < right) {
     else right = mid - 1;
 }
 ```
-> Maximization: use `left = mid + (right - left + 1) / 2` and `left = mid` when feasible.
+> Maximization: use `mid = left + (right - left + 1) / 2` and `left = mid` when feasible.
 
 ### Variation 5: Minimize Maximum Distance to Gas Station (LC 774)
 
 **Problem:** Sorted positions of `n` gas stations on the x-axis. You may add `k` new stations anywhere. Minimize the maximum gap between adjacent stations. Return that minimum (a real number).
+
+**Intuition:** Placing stations greedily one at a time (always splitting the biggest gap) works but is slow. Flip it: guess a max gap `d`. A gap of length `g` needs `ceil(g/d) − 1` new stations to get every piece ≤ `d`. Add that up over all gaps and compare with `k`. The answer is a real number, so stop when the range is tiny (like `1e-6`) instead of when `left == right`.
 
 **Approach (BS on real-valued answer):**
 - **Search space:** continuous `d ∈ [0, maxGap]` where maxGap is the largest existing adjacent gap.
@@ -504,6 +596,8 @@ while (left < right) {
 ### Variation 6: Minimum Days to Make m Bouquets (LC 1482)
 
 **Problem:** `bloomDay[i]` = day flower `i` blooms. To make a bouquet you need `k` **adjacent** bloomed flowers. Return the minimum day to make `m` bouquets, or -1 if impossible.
+
+**Intuition:** Waiting longer only makes more flowers bloom, never fewer, so "can I make `m` bouquets by day `d`?" is `F F F T T T`. The check is a single scan counting runs of `k` adjacent bloomed flowers. Binary search the first day that works.
 
 **Approach (BS on day count):**
 - **Search space:** day `d ∈ [min(bloomDay), max(bloomDay)]`.
@@ -531,9 +625,17 @@ while (left < right) {
 
 ## P5: Advanced Binary Search
 
+### Intuition — How to Think
+- **2D but globally sorted** → it's secretly a 1-D array. Map index `i` to `(i / n, i % n)`.
+- **Rows and columns sorted separately** → binary search doesn't fit directly. Find a **corner where one comparison eliminates a whole row or column** (top-right or bottom-left).
+- **"k-th smallest"** → don't search for the position, search over **values**. Ask "how many elements are ≤ `v`?" If you can count that quickly, the k-th smallest is the first `v` where the count reaches `k`.
+- **Two sorted arrays (median)** → you're not looking for an element, you're looking for a **cut**. Binary search on how many elements to take from the shorter array.
+
 ### Variation 1: Search in 2D Matrix (LC 74)
 
 **Problem:** Given an `m × n` matrix where each row is sorted left-to-right and the first integer of each row is greater than the last integer of the previous row (i.e., row-major sorted). Find `target` in O(log(mn)).
+
+**Intuition:** Read the matrix row by row and it's one long sorted list. You don't need to build that list. Just binary search over positions `0..m·n−1` and convert each position to `(row, col)` when you need the value.
 
 **Approach (Flatten + BS):**
 - **Search space:** virtual flat index `[0, m*n - 1]`.
@@ -562,6 +664,8 @@ boolean searchMatrix(int[][] matrix, int target) {
 
 **Problem:** Matrix where each **row** is sorted L→R and each **column** is sorted T→B (but **not** globally sorted — row i+1 may start lower than row i's end). Find `target`.
 
+**Intuition:** You need a starting point where "too big" and "too small" send you in **different** directions. From the top-left, both moves (right and down) increase the value, which is useless. From the **top-right**, going left decreases and going down increases. So if the value is too big, the whole column below is too big too, and you drop the column. If it's too small, you drop the row. Each step removes a line.
+
 **Approach (Staircase / elimination from corner):**
 - Start at the **top-right** corner `(0, n-1)`. From here:
   - If `matrix[r][c] == target` → found.
@@ -589,6 +693,8 @@ boolean searchMatrix(int[][] matrix, int target) {
 ### Variation 3: Kth Smallest Element in Sorted Matrix (LC 378)
 
 **Problem:** Given an `n × n` matrix where rows and columns are each sorted ascending, return the kth smallest element (1-indexed).
+
+**Intuition:** Positions in this matrix aren't sorted, but **values** have a clean property: "how many elements are ≤ v?" only grows as `v` grows. And you can count it in O(n) with the staircase walk. So binary search on the value and find the smallest `v` with count ≥ k. That `v` will always be an actual element of the matrix.
 
 **Approach (BS on value space + countLessEqual):**
 - **Search space:** value range `[matrix[0][0], matrix[n-1][n-1]]` (NOT indices).
@@ -625,6 +731,12 @@ int countLessEqual(int[][] matrix, int val, int n) {
 ### Variation 4: Median of Two Sorted Arrays (LC 4) — FAANG Hard
 
 **Problem:** Two sorted arrays `A` (size m) and `B` (size n). Return the median of the combined sorted array. Must run in O(log(min(m, n))).
+
+**Intuition:**
+- The median splits all elements into a **left half and a right half** of equal size, with everything on the left ≤ everything on the right.
+- If you take `i` elements from A for the left half, the number you take from B is **forced** (`half − i`). So there's only one thing to search: `i`.
+- A cut is correct when `A[i−1] ≤ B[j]` and `B[j−1] ≤ A[i]`. If A's left side is too big, take fewer from A. Otherwise take more. That's binary search on `i`.
+- Search the **shorter** array so `j` never goes out of range.
 
 **Approach (BS on partition of the shorter array):**
 - **Key idea:** to find the median, we need to split the combined `m + n` elements into a left half (size `(m+n+1)/2`) and a right half such that every element in left ≤ every element in right.
